@@ -1,0 +1,65 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+/* Base de la página. El diseño de la reportería vive en styles/reporteria.css
+   (copia de la web original) y sus ajustes en styles/reporteria-app.css; de
+   Tailwind solo se usan su base y la clase sr-only. */
+
+@theme inline {
+	--font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+	* {
+		border-color: #dbe3ea;
+		outline-color: rgb(0 113 206 / 0.5);
+	}
+	html,
+	body {
+		min-height: 100%;
+	}
+	body {
+		margin: 0;
+		background-color: #f3f6f9;
+		color: #002849;
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+	::selection {
+		background: rgb(252 215 0 / 0.6);
+	}
+	:focus-visible {
+		outline: 2px solid #0071ce;
+		outline-offset: 2px;
+	}
+}
+
+/* Enlace para saltar al contenido: visible solo al recibir foco. */
+.saltar {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.75rem;
+	z-index: 100;
+	padding: 0.625rem 1rem;
+	border-radius: 9999px;
+	background: #fff;
+	color: #002849;
+	font-weight: 600;
+	font-size: 0.875rem;
+	transform: translateY(-200%);
+}
+.saltar:focus-visible {
+	transform: none;
+}
+
+/* Con "reducir movimiento" se apagan las animaciones. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}

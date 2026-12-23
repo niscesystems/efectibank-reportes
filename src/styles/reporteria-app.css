@@ -1,0 +1,1206 @@
+/* Ajustes propios de la app sobre la copia literal de reporteria.css. */
+html,
+body {
+	background: #f3f6f9;
+}
+/* Antes de saber si es celular (hidratación), la hoja de filtros no se muestra
+   abierta en pantallas chicas: en celular empieza cerrada. */
+@media (max-width: 999px) {
+	.rp-shell.ft-auto > .rp-side {
+		display: none;
+	}
+}
+/* Tailwind pone box-sizing: border-box en todo; el CSS original se escribió con
+   los valores por defecto del navegador (content-box, salvo botones, selects,
+   búsquedas y casillas). Se restauran dentro de la reportería para que las
+   medidas sean las mismas. */
+.rp,
+.rp *,
+.rp ::before,
+.rp ::after {
+	box-sizing: content-box;
+}
+.rp button,
+.rp select,
+.rp input[type="search"],
+.rp input[type="checkbox"],
+.rp input[type="radio"] {
+	box-sizing: border-box;
+}
+/* Variables que la web original define en su <head>. */
+:root {
+	--cds-chart-axis: #dbe3ea;
+	--font-anthropic-sans:
+		system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* --- Ficha de una solicitud (lo único que no está en la web original) ---------
+   Panel lateral derecho sobre la pestaña, con los tokens de color, radios y
+   tipografía del original. */
+.rp .fx-enlace {
+	color: inherit;
+	text-decoration: none;
+	border-radius: 4px;
+}
+.rp .fx-enlace:hover {
+	text-decoration: underline;
+}
+.rp dialog.fx {
+	position: fixed;
+	inset: 0 0 0 auto;
+	width: min(620px, 100vw);
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: var(--bg);
+	color: var(--navy);
+	box-shadow: -12px 0 40px rgba(0, 40, 73, 0.18);
+	font-family: inherit;
+}
+.rp dialog.fx::backdrop {
+	background: rgba(0, 40, 73, 0.35);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.rp dialog.fx[open] {
+		animation: fx-entra 0.18s ease-out;
+	}
+	@keyframes fx-entra {
+		from {
+			transform: translateX(24px);
+			opacity: 0;
+		}
+	}
+}
+.rp .fx-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+.rp .fx-cab {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 20px 24px 18px;
+	background: var(--navy);
+	color: #fff;
+	border-bottom: 4px solid var(--dot);
+}
+.rp .fx-cab-tx {
+	flex: 1;
+	min-width: 0;
+}
+.rp .fx-k {
+	margin: 0;
+	font-size: 12px;
+	color: var(--sin);
+}
+.rp .fx-num {
+	margin: 2px 0 0;
+	font-size: 26px;
+	font-weight: 700;
+	line-height: 1.15;
+}
+.rp .fx-nom {
+	margin: 6px 0 0;
+	font-size: 15px;
+	line-height: 1.35;
+}
+.rp .fx-x {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	background: transparent;
+	color: #fff;
+	font-size: 15px;
+	cursor: pointer;
+}
+.rp .fx-x:hover {
+	border-color: #fff;
+}
+.rp .fx-cuerpo {
+	flex: 1;
+	overflow-y: auto;
+	padding: 18px 24px 28px;
+}
+.rp .fx-lead {
+	margin: 0 0 16px;
+	font-size: 14px;
+	color: var(--muted);
+}
+.rp .fx-lead b {
+	color: var(--navy);
+}
+.rp .fx-datos {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: 10px 18px;
+	margin: 0 0 16px;
+}
+.rp .fx-datos dt {
+	font-size: 12px;
+	color: var(--label);
+}
+.rp .fx-datos dd {
+	margin: 2px 0 0;
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+.rp .fx-datos.chico {
+	margin: 0 0 12px;
+}
+.rp .fx-datos.chico dd {
+	font-size: 13px;
+}
+.rp .fx-reg {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	padding: 16px 18px;
+	margin: 0 0 14px;
+}
+.rp .fx-reg-cab {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	margin: 0 0 14px;
+}
+.rp .fx-reg-cab h3 {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 700;
+}
+.rp .fx-sinest {
+	font-size: 13px;
+	color: var(--muted);
+}
+.rp .fx-cod {
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--label);
+}
+/* Recorrido de fechas: un punto por hito, lleno si tiene fecha. */
+.rp .fx-hitos {
+	list-style: none;
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	margin: 0 0 8px;
+	padding: 0;
+}
+.rp .fx-hitos li {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 3px;
+	padding: 0 2px;
+}
+.rp .fx-hitos li::before {
+	content: "";
+	position: absolute;
+	top: 6px;
+	left: -50%;
+	width: 100%;
+	height: 2px;
+	background: var(--line);
+}
+.rp .fx-hitos li:first-child::before {
+	display: none;
+}
+.rp .fx-hitos li.on::before {
+	background: var(--ok);
+}
+.rp .fx-dot {
+	position: relative;
+	width: 10px;
+	height: 10px;
+	border-radius: 999px;
+	border: 2px solid var(--line);
+	background: #fff;
+}
+.rp .fx-hitos li.on .fx-dot {
+	border-color: var(--ok);
+	background: var(--ok);
+}
+.rp .fx-hn {
+	font-size: 11px;
+	color: var(--label);
+	line-height: 1.2;
+}
+.rp .fx-hf {
+	font-size: 12px;
+	font-weight: 600;
+}
+.rp .fx-hitos li:not(.on) .fx-hf {
+	color: var(--muted);
+	font-weight: 400;
+}
+.rp .fx-tent {
+	margin: 0 0 14px;
+	font-size: 12.5px;
+	color: var(--muted);
+}
+.rp .fx-tent b {
+	color: var(--navy);
+}
+.rp .fx-com {
+	margin: 0 0 14px;
+	padding: 10px 12px;
+	border-left: 3px solid var(--dot);
+	background: #fffbe6;
+	border-radius: 0 8px 8px 0;
+	font-size: 13px;
+	line-height: 1.45;
+	white-space: pre-line;
+}
+.rp .fx-tareas {
+	border-top: 1px solid var(--line);
+	padding-top: 12px;
+}
+.rp .fx-reg:has(> .fx-tareas:only-child) .fx-tareas {
+	border-top: 0;
+	padding-top: 0;
+}
+.rp .fx-tareas h4 {
+	margin: 0 0 8px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.rp .fx-tareas h4 span {
+	font-weight: 400;
+	color: var(--muted);
+}
+.rp .fx-tareas ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.rp .fx-tareas li {
+	padding: 9px 0;
+	border-top: 1px solid var(--line);
+}
+.rp .fx-tareas li:first-child {
+	border-top: 0;
+	padding-top: 2px;
+}
+.rp .fx-t1 {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	font-size: 13.5px;
+}
+.rp .fx-t1 .rp-tst {
+	flex: none;
+}
+.rp .fx-t1 b {
+	font-weight: 500;
+}
+.rp .fx-t2,
+.rp .fx-nota {
+	margin: 3px 0 0;
+	font-size: 12px;
+	color: var(--muted);
+}
+.rp .fx-t3 {
+	margin: 4px 0 0;
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+.rp .fx-aviso {
+	margin: 4px 0 0;
+	font-size: 12px;
+	color: #8a5a00;
+}
+@media (max-width: 560px) {
+	.rp .fx-cab,
+	.rp .fx-cuerpo {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.rp .fx-hitos {
+		grid-template-columns: repeat(3, 1fr);
+		row-gap: 12px;
+	}
+	.rp .fx-hitos li:nth-child(4)::before {
+		display: none;
+	}
+}
+
+/* --- Cargar Archivo: revisión de cambios (sincronización manual) ------------ */
+.rp dialog.sx {
+	width: min(880px, calc(100vw - 32px));
+	max-width: none;
+	max-height: calc(100dvh - 48px);
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-radius: 16px;
+	overflow: hidden;
+	background: var(--bg);
+	color: var(--navy);
+	box-shadow: 0 20px 60px rgba(0, 40, 73, 0.3);
+	font-family: inherit;
+}
+.rp dialog.sx::backdrop {
+	background: rgba(0, 40, 73, 0.45);
+}
+.rp .sx-panel {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100dvh - 48px);
+}
+.rp .sx-t {
+	margin: 2px 0 0;
+	font-size: 22px;
+	font-weight: 700;
+	line-height: 1.2;
+}
+.rp .fx-x:disabled {
+	opacity: 0.5;
+	cursor: progress;
+}
+.rp .sx-cuerpo {
+	flex: 1;
+	overflow-y: auto;
+	padding: 18px 24px 8px;
+}
+.rp .sx-cifras {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 12px;
+	margin: 0 0 16px;
+}
+.rp .sx-cifra {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	padding: 12px 16px;
+}
+.rp .sx-cifra h3,
+.rp .sx-campos h3 {
+	margin: 0 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--label);
+}
+.rp .sx-cifra ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: 13.5px;
+	line-height: 1.7;
+	color: var(--muted);
+}
+.rp .sx-cifra b {
+	display: inline-block;
+	min-width: 3.2em;
+	text-align: right;
+	margin-right: 4px;
+	color: var(--navy);
+	font-variant-numeric: tabular-nums;
+}
+.rp .sx-cifra li.nuevo b {
+	color: var(--ok);
+}
+.rp .sx-cifra li.cambia b {
+	color: var(--link);
+}
+.rp .sx-cifra li.elim b {
+	color: var(--des);
+}
+.rp .sx-campos {
+	margin: 0 0 14px;
+}
+.rp .sx-campos ul {
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+}
+.rp .sx-campos li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 4px 3px 10px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: #fff;
+	font-size: 12.5px;
+}
+.rp .sx-campos li b {
+	padding: 0 7px;
+	border-radius: 999px;
+	background: #eef6fd;
+	color: var(--link);
+	font-size: 11.5px;
+}
+.rp .sx-sec {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	margin: 0 0 10px;
+}
+.rp .sx-sec > summary {
+	padding: 11px 16px;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.rp .sx-sec > summary span {
+	font-weight: 400;
+	color: var(--muted);
+}
+.rp .sx-sec-in {
+	padding: 0 16px 12px;
+}
+.rp .sx-lista {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.6;
+}
+.rp .sx-sec .sx-lista {
+	padding: 0 16px 12px 34px;
+}
+.rp .sx-sec-in .sx-lista {
+	padding: 0 0 0 18px;
+}
+.rp .sx-det {
+	color: var(--muted);
+}
+.rp .sx-tag {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 0 7px;
+	border-radius: 999px;
+}
+.rp .sx-tag.nuevo {
+	background: #e3f5ec;
+	color: #0b6b46;
+}
+.rp .sx-tag.falta {
+	background: #fdf1d6;
+	color: #8a5a00;
+}
+.rp .sx-tag.falta + .sx-det,
+.rp .sx-fila-t .sx-tag {
+	margin-left: 2px;
+}
+.rp .sx-fila {
+	padding: 10px 0;
+	border-top: 1px solid var(--line);
+}
+.rp .sx-fila:first-of-type {
+	border-top: 0;
+}
+.rp .sx-fila-t {
+	margin: 0 0 6px;
+	font-size: 13px;
+}
+.rp .sx-dif {
+	min-width: 0;
+	width: 100%;
+}
+.rp .sx-dif thead th {
+	text-align: left;
+}
+.rp .sx-dif tbody th {
+	width: 30%;
+	background: #f7f9fb;
+	font-weight: 500;
+	text-align: left;
+	font-size: 12.5px;
+	color: var(--label);
+	padding: 7px 10px;
+	border-top: 1px solid var(--line);
+}
+.rp .sx-dif td.antes {
+	color: var(--muted);
+	text-decoration: line-through;
+	text-decoration-color: rgba(91, 112, 130, 0.5);
+}
+.rp .sx-dif td.despues {
+	font-weight: 600;
+}
+.rp .sx-pie {
+	padding: 14px 24px 18px;
+	border-top: 1px solid var(--line);
+	background: #fff;
+}
+.rp .sx-error {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: #fdecec;
+	color: #a1262b;
+	font-size: 13px;
+}
+.rp .sx-botones {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+}
+.rp .sx-pie .rp-pill.sx-cancelar {
+	background: #fff;
+	color: var(--navy);
+	border-color: var(--line);
+}
+.rp .sx-pie .rp-pill.sx-cancelar:hover {
+	border-color: var(--navy);
+}
+.rp .sx-pie .rp-pill.rp-cargar {
+	background: var(--dot);
+	border-color: var(--dot);
+	color: var(--navy);
+	font-weight: 600;
+}
+.rp .sx-pie .rp-pill.rp-cargar:hover {
+	border-color: var(--navy);
+}
+@media (max-width: 560px) {
+	.rp dialog.sx {
+		width: 100vw;
+		max-height: 100dvh;
+		border-radius: 0;
+	}
+	.rp .sx-panel {
+		max-height: 100dvh;
+	}
+	.rp .sx-cuerpo,
+	.rp .sx-pie {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.rp .sx-botones .rp-pill {
+		flex: 1;
+		justify-content: center;
+	}
+}
+
+/* Glosario: "Ver en Detalle" es un enlace (en el original, un botón). */
+.rp a.gl-ver {
+	display: inline-block;
+}
+
+/* (i) junto al estado en Detalle y Constructor: descripción de la hoja
+   Glosario en un popover, con "Ver glosario". */
+.rp .gl-i {
+	display: inline-grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	margin-left: -2px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 50%;
+	background: #fff;
+	color: var(--label);
+	font:
+		italic 600 10px / 1 Georgia,
+		serif;
+	cursor: pointer;
+}
+.rp .gl-i:hover,
+.rp .gl-i:focus-visible {
+	border-color: var(--label);
+	color: var(--navy);
+}
+.rp .gl-pop {
+	box-sizing: border-box;
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	width: min(280px, calc(100vw - 16px));
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-left: 4px solid var(--dot);
+	border-radius: 0 10px 10px 0;
+	background: #fff;
+	box-shadow: 0 8px 24px rgba(0, 40, 73, 0.14);
+	color: var(--navy);
+	white-space: normal;
+}
+.rp .gl-pop b {
+	font-size: 13px;
+	font-weight: 600;
+}
+.rp .gl-pop p {
+	margin: 2px 0 6px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: #3d5568;
+}
+@media print {
+	.rp .gl-i {
+		display: none;
+	}
+}
+
+/* --- Cuenta: menú del usuario, login, Mi perfil y Usuarios ------------------
+   No están en el original: se arman con sus tokens, pills, tarjetas y tablas. */
+.rp .cu-menu {
+	display: flex;
+}
+.rp .cu-yo {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 12px 0 4px;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	border-radius: 999px;
+	background: transparent;
+	color: #fff;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.rp .cu-yo:hover,
+.rp .cu-yo:focus-visible {
+	border-color: #fff;
+}
+.rp .cu-ini {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--dot);
+	color: var(--navy);
+	font-size: 12px;
+	font-weight: 600;
+}
+.rp .cu-pop {
+	box-sizing: border-box;
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	width: 260px;
+	padding: 6px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 8px 24px rgba(0, 40, 73, 0.14);
+	color: var(--navy);
+}
+.rp .cu-quien {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-bottom: 4px;
+	padding: 10px;
+	border-radius: 8px;
+	background: var(--bg);
+	font-size: 13px;
+}
+.rp .cu-quien b {
+	font-size: 14px;
+	font-weight: 600;
+}
+.rp .cu-quien .cu-dato {
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+.rp .cu-quien .cu-rol {
+	align-self: flex-start;
+	margin-top: 6px;
+	padding: 1px 10px;
+	border-radius: 999px;
+	background: #fff6cc;
+	color: #6b5200;
+	font-size: 12px;
+}
+.rp .cu-op {
+	display: block;
+	width: 100%;
+	padding: 9px 10px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--navy);
+	font: inherit;
+	font-size: 14px;
+	text-align: left;
+	text-decoration: none;
+	cursor: pointer;
+}
+.rp .cu-op:hover,
+.rp .cu-op:focus-visible {
+	background: var(--bg);
+}
+.rp .cu-salir {
+	margin-top: 4px;
+	border-top: 1px solid var(--line);
+	border-radius: 0 0 8px 8px;
+}
+
+.rp .cu-main {
+	padding: 24px 0 48px;
+}
+.rp .cu-card {
+	box-sizing: border-box;
+	padding: 20px;
+}
+.rp .cu-cols {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(300px, 420px));
+	gap: 16px;
+	align-items: start;
+}
+.rp .cu-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.rp .cu-campo {
+	min-width: 0;
+}
+.rp .cu-campo label {
+	display: block;
+	margin-bottom: 6px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--label);
+}
+.rp .cu-campo input,
+.rp .cu-campo select {
+	box-sizing: border-box;
+	width: 100%;
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: #fff;
+	color: var(--navy);
+	font: inherit;
+	font-size: 14px;
+}
+.rp .cu-campo select:disabled {
+	background: var(--bg);
+	color: var(--muted);
+}
+.rp .cu-campo input:focus-visible,
+.rp .cu-campo select:focus-visible {
+	outline: 2px solid var(--link);
+	outline-offset: 1px;
+}
+.rp .cu-campo input[aria-invalid] {
+	border-color: #c5221f;
+}
+.rp .cu-err {
+	margin: 4px 0 0;
+	font-size: 12.5px;
+	color: #c5221f;
+}
+.rp .cu-ayuda {
+	margin: 4px 0 0;
+	font-size: 12.5px;
+	color: var(--muted);
+}
+.rp .cu-par {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 12px;
+}
+.rp .cu-ver {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--label);
+}
+.rp .cu-aviso {
+	margin: 0;
+	padding: 10px 12px;
+	border-left: 4px solid;
+	border-radius: 0 8px 8px 0;
+	font-size: 13px;
+	line-height: 1.5;
+}
+.rp .cu-aviso.err {
+	border-color: #c5221f;
+	background: #fdecea;
+	color: #8a1c16;
+}
+.rp .cu-aviso.ok {
+	border-color: var(--ok);
+	background: #e3f5ec;
+	color: #0b6b46;
+}
+.rp .rp-pill.cu-prim {
+	justify-content: center;
+	background: var(--navy);
+	border-color: var(--navy);
+	color: #fff;
+}
+.rp .rp-pill.cu-prim:hover {
+	border-color: var(--link);
+}
+.rp .cu-form > .rp-pill.cu-prim {
+	align-self: flex-start;
+}
+.rp .cu-datos {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 8px 16px;
+	margin: 14px 0;
+	font-size: 14px;
+}
+.rp .cu-datos dt {
+	color: var(--label);
+	font-size: 13px;
+}
+.rp .cu-datos dd {
+	margin: 0;
+	color: var(--navy);
+	overflow-wrap: anywhere;
+}
+.rp .cu-usuarios {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.rp .cu-cab {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 12px;
+}
+.rp .cu-cab .rp-sub {
+	max-width: 72ch;
+}
+.rp .cu-tu {
+	color: var(--muted);
+}
+.rp .cu-estado {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.rp .cu-estado::before {
+	content: "";
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--ok);
+}
+.rp .cu-estado.bloqueado::before {
+	background: #c5221f;
+}
+.rp .cu-acc-btns {
+	display: inline-flex;
+	gap: 16px;
+}
+.rp dialog.cu-dlg {
+	box-sizing: border-box;
+	/* La base de Tailwind deja margin: 0, que saca al dialog del centro. */
+	margin: auto;
+	max-height: calc(100dvh - 24px);
+	overflow: auto;
+	width: min(520px, calc(100vw - 24px));
+	padding: 20px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	color: var(--navy);
+}
+.rp dialog.cu-dlg::backdrop {
+	background: rgba(0, 40, 73, 0.45);
+}
+.rp .cu-dlg .rp-h2 {
+	margin-bottom: 14px;
+}
+.rp .cu-txt {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.55;
+}
+.rp .cu-botones {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
+.rp .cu-clave {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 12px;
+	border: 1px dashed var(--line);
+	border-radius: 10px;
+	background: var(--bg);
+}
+.rp .cu-clave code {
+	flex: 1 1 auto;
+	font-size: 18px;
+	letter-spacing: 0.04em;
+	user-select: all;
+}
+@media (max-width: 640px) {
+	.rp .cu-nom {
+		display: none;
+	}
+	.rp .cu-yo {
+		padding-right: 4px;
+	}
+}
+
+/* --- Login ---------------------------------------------------------------------
+   Página navy completa: título y el recorrido de una solicitud (estados del
+   Glosario) a la izquierda, el formulario a la derecha. Un punto amarillo
+   recorre el camino una vez al cargar y se pone verde en Producción; con
+   "reducir movimiento" queda quieto al final. */
+.rp.cu-login {
+	min-height: 100dvh;
+	background: var(--navy);
+	color: #fff;
+}
+.rp .cu-l {
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+	/* Logo arriba; título y recorrido centrados en torno a la mitad, a la
+	   altura del formulario. */
+	grid-template-rows: auto 1fr 1fr;
+	grid-template-areas:
+		"logo logo"
+		"marca form"
+		"ruta form";
+	column-gap: clamp(40px, 8vw, 128px);
+	row-gap: 28px;
+	max-width: 1200px;
+	min-height: 100dvh;
+	margin: 0 auto;
+	padding: clamp(24px, 5vw, 64px) clamp(16px, 5vw, 64px);
+}
+.rp .cu-l-logo {
+	grid-area: logo;
+	justify-self: start;
+}
+.rp .cu-l-marca {
+	grid-area: marca;
+	align-self: end;
+}
+.rp .cu-l-titulo {
+	max-width: 11ch;
+	margin: 0;
+	font-size: clamp(38px, 5vw, 64px);
+	font-weight: 600;
+	line-height: 1.04;
+	letter-spacing: -0.025em;
+	color: #fff;
+}
+.rp .cu-l-sub {
+	max-width: 34ch;
+	margin: 18px 0 0;
+	font-size: 16px;
+	line-height: 1.55;
+	color: rgba(255, 255, 255, 0.72);
+}
+
+.rp .cu-ruta {
+	grid-area: ruta;
+	align-self: start;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.rp .cu-ruta li {
+	position: relative;
+	padding-left: 32px;
+	font-size: 15px;
+	line-height: 24px;
+	color: rgba(255, 255, 255, 0.7);
+}
+.rp .cu-ruta li:last-child {
+	font-weight: 500;
+	color: #fff;
+}
+/* Paradas del recorrido. */
+.rp .cu-ruta li::before {
+	content: "";
+	position: absolute;
+	top: 7px;
+	left: 4px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--navy);
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
+}
+/* La línea, del centro de la primera parada al de la última. */
+.rp .cu-ruta::before {
+	content: "";
+	position: absolute;
+	top: 12px;
+	bottom: 12px;
+	left: 8px;
+	width: 2px;
+	background: rgba(255, 255, 255, 0.16);
+}
+/* La bala: arranca en "Enviado a Sistemas" y termina, verde, en "Producción". */
+.rp .cu-ruta::after {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	top: calc(100% - 18px);
+	left: 3px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--ok);
+	box-shadow: 0 0 0 5px rgba(0, 163, 108, 0.22);
+	animation: cu-bala 1.8s cubic-bezier(0.65, 0, 0.25, 1) 0.4s both;
+}
+@keyframes cu-bala {
+	0% {
+		top: 6px;
+		background: var(--dot);
+		box-shadow: 0 0 0 5px rgba(252, 215, 0, 0.22);
+	}
+	82% {
+		top: calc(100% - 18px);
+		background: var(--dot);
+		box-shadow: 0 0 0 5px rgba(252, 215, 0, 0.22);
+	}
+	100% {
+		top: calc(100% - 18px);
+		background: var(--ok);
+		box-shadow: 0 0 0 5px rgba(0, 163, 108, 0.22);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.rp .cu-ruta::after {
+		animation: none;
+	}
+}
+
+.rp .cu-l-form {
+	grid-area: form;
+	align-self: center;
+	gap: 18px;
+	padding: clamp(24px, 4vw, 36px);
+	border-radius: 20px;
+	background: #fff;
+	color: var(--navy);
+}
+.rp .cu-l-h2 {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.rp .cu-l-form .cu-campo label {
+	font-size: 13px;
+	color: var(--navy);
+}
+.rp .cu-l-form .cu-campo input {
+	height: 48px;
+	padding: 0 14px;
+	border-radius: 12px;
+	font-size: 15px;
+}
+.rp .cu-clave-in {
+	position: relative;
+}
+.rp .cu-l-form .cu-clave-in input {
+	padding-right: 92px;
+}
+.rp .cu-mostrar {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	height: 36px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--link);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.rp .cu-mostrar:hover {
+	background: var(--bg);
+}
+.rp .cu-mostrar:focus-visible {
+	outline: 2px solid var(--link);
+	outline-offset: 0;
+}
+.rp .cu-l-form .cu-mayus {
+	color: #8a5a00;
+}
+.rp .cu-l-boton {
+	height: 48px;
+	margin-top: 4px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--dot);
+	color: var(--navy);
+	font: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.rp .cu-l-boton:hover {
+	box-shadow: inset 0 0 0 2px var(--navy);
+}
+.rp .cu-l-boton:focus-visible {
+	outline: 3px solid var(--link);
+	outline-offset: 2px;
+}
+.rp .cu-l-boton:disabled {
+	opacity: 0.7;
+	cursor: progress;
+}
+.rp .cu-l-form .cu-ayuda {
+	margin: 0;
+	line-height: 1.5;
+}
+
+/* Celular y tablet angosta: título, formulario y, al final, el recorrido. */
+@media (max-width: 899px) {
+	.rp .cu-l {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto;
+		grid-template-areas:
+			"logo"
+			"marca"
+			"form"
+			"ruta";
+		row-gap: 32px;
+		max-width: 520px;
+	}
+	.rp .cu-l-titulo {
+		font-size: clamp(34px, 9vw, 44px);
+	}
+	.rp .cu-l-sub {
+		font-size: 15px;
+	}
+	.rp .cu-l-form {
+		align-self: start;
+	}
+	.rp .cu-l-marca {
+		margin-top: 8px;
+	}
+	.rp .cu-ruta {
+		gap: 16px;
+		margin-top: 0;
+	}
+}

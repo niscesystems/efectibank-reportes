@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797961512187,
+      "tag": "20261222174512_inicial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797965210818,
+      "tag": "20261222184650_glosario",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797967420743,
+      "tag": "20261222192340_usuarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797969760405,
+      "tag": "20261222200240_usuario_y_root",
+      "breakpoints": true
+    }
+  ]
+}
