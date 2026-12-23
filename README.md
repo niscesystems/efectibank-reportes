@@ -90,4 +90,6 @@ npx sst deploy --stage production
 
 Despliega lo que hay en la carpeta, esté o no en un commit. Si la versión trae una migración nueva, aplícala antes con `npm run db:stage -- production db:migrate`. Después del despliegue, recarga el sitio por completo (Cmd+Shift+R) para no quedarte con CSS viejo.
 
+Producción queda en `https://efectibank-dash.niscesystems.com` (`domain` en `sst.config.ts`; SST crea el registro DNS y el certificado). La zona `niscesystems.com` tiene que estar en la misma cuenta de Cloudflare y el token de `.env` necesita además Zone: Read y DNS: Edit sobre ella. Los otros stages llevan su nombre delante: `--stage dev` queda en `https://dev-efectibank-dash.niscesystems.com`.
+
 La conexión de cada stage se define una vez con `npx sst secret set DatabaseUrl "postgresql://…" --stage <stage>`.

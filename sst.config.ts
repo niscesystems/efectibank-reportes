@@ -35,6 +35,16 @@ export default $config({
 		new sst.cloudflare.TanStackStart("Dashboard", {
 			path: ".",
 			link: [database],
+			// Dominio propio (zona niscesystems.com en la misma cuenta de
+			// Cloudflare). Los otros stages llevan su nombre delante con guion
+			// (dev-efectibank-dash…): un solo nivel bajo la zona, que cubre el
+			// certificado gratuito de Cloudflare (dev.efectibank-dash… no).
+			domain: {
+				name:
+					$app.stage === "production"
+						? "efectibank-dash.niscesystems.com"
+						: `${$app.stage}-efectibank-dash.niscesystems.com`,
+			},
 			transform: {
 				server: {
 					compatibility: { date: "2026-08-04", flags: ["nodejs_compat"] },
