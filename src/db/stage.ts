@@ -30,16 +30,37 @@ if (!stage || !script || !permitidos.includes(script)) {
 	process.exit(1);
 }
 
+// npm y npx se corren con el mismo npm que lanzó este script (npm_execpath):
+// en Windows son archivos .cmd que execFile no encuentra sin una consola, y con
+// consola los argumentos con espacios se romperían.
+function npm(args: string[]): [string, string[]] {
+	const cli = process.env.npm_execpath;
+	if (cli) return [process.execPath, [cli, ...args]];
+	return ["npm", args];
+}
+
 let url = "";
 try {
-	const salida = execFileSync(
-		"npx",
-		["sst", "secret", "list", "--stage", stage],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-	);
+	const [cmd, args] = npm([
+		"exec",
+		"--",
+		"sst",
+		"secret",
+		"list",
+		"--stage",
+		stage,
+	]);
+	const salida = execFileSync(cmd, args, {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+	});
 	url = /^DatabaseUrl=(.+)$/m.exec(salida)?.[1]?.trim() ?? "";
-} catch {
-	// Se informa abajo.
+} catch (e) {
+	// Si no se pudo ni preguntar, se dice por qué (no es que falte el secreto).
+	console.error(
+		`No se pudieron leer los secretos de SST: ${e instanceof Error ? e.message.split("\n")[0] : e}`,
+	);
+	process.exit(1);
 }
 if (!url) {
 	console.error(
@@ -53,7 +74,8 @@ console.log(
 	`Stage ${stage}: base "${u.pathname.slice(1)}" en …${u.hostname.split(".").slice(1).join(".")}${u.hostname.includes("-pooler") ? " (con -pooler: para Hyperdrive conviene la conexión directa)" : ""}\n`,
 );
 
-const r = spawnSync("npm", ["run", script, ...(resto.length ? resto : [])], {
+const [cmd, args] = npm(["run", script, ...resto]);
+const r = spawnSync(cmd, args, {
 	stdio: "inherit",
 	env: { ...process.env, DATABASE_URL: url },
 });
