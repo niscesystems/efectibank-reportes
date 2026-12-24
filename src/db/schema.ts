@@ -7,6 +7,7 @@ import {
 	integer,
 	pgEnum,
 	pgTable,
+	primaryKey,
 	serial,
 	text,
 	timestamp,
@@ -176,6 +177,21 @@ export const usuarios = pgTable(
 			sql`${t.usuario} is not null or ${t.email} is not null`,
 		),
 	],
+);
+
+// Permisos por rol que marca un administrador en la pantalla Usuarios. Hoy solo
+// "Pestañas que ve" del lector (`permiso` = id de la pestaña, como "tareas");
+// el administrador y la cuenta maestra ven todo sin filas aquí. Sin fila, el
+// permiso está concedido.
+export const permisosRol = pgTable(
+	"permisos_rol",
+	{
+		rol: rolUsuario("rol").notNull(),
+		permiso: text().notNull(),
+		permitido: boolean().notNull(),
+		actualizadoEn: actualizadoEn(),
+	},
+	(t) => [primaryKey({ columns: [t.rol, t.permiso] })],
 );
 
 // Una fila por sesión abierta. La cookie lleva un token aleatorio; aquí se

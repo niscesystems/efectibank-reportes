@@ -7,6 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useRef } from "react";
 import { EST_COLOR } from "#/lib/balas";
+import { usePuedeVer } from "./Cuenta";
 import { sinDefectos } from "./Marco";
 
 export function EstadoConInfo({
@@ -17,6 +18,8 @@ export function EstadoConInfo({
 	descripcion?: string;
 }) {
 	const id = useId();
+	// Sin la pestaña Glosario, la descripción se muestra igual, sin el enlace.
+	const verGlosario = usePuedeVer("glosario");
 	const boton = useRef<HTMLButtonElement>(null);
 	const caja = useRef<HTMLDivElement>(null);
 
@@ -57,14 +60,16 @@ export function EstadoConInfo({
 					>
 						<b>{estado}</b>
 						<p>{descripcion}</p>
-						<Link
-							to="/glosario"
-							search={(prev) => ({ ...sinDefectos(prev), gsel: estado })}
-							className="gl-ver"
-							onClick={() => caja.current?.hidePopover()}
-						>
-							Ver glosario
-						</Link>
+						{verGlosario ? (
+							<Link
+								to="/glosario"
+								search={(prev) => ({ ...sinDefectos(prev), gsel: estado })}
+								className="gl-ver"
+								onClick={() => caja.current?.hidePopover()}
+							>
+								Ver glosario
+							</Link>
+						) : null}
 					</div>
 				</>
 			) : null}

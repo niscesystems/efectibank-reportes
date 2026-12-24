@@ -29,6 +29,13 @@
       "when": 1797969760405,
       "tag": "20261222200240_usuario_y_root",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798052761766,
+      "tag": "20261223190601_permisos_rol",
+      "breakpoints": true
     }
   ]
 }

@@ -9,9 +9,9 @@ import { z } from "zod";
 import {
 	COLS,
 	type Col,
+	colsPermitidas,
 	columnasVisibles,
 	esVacio,
-	FECHAS_COLS,
 	type Filtros,
 	filtrosSchema,
 	filtroTexto,
@@ -23,6 +23,7 @@ import {
 import { type Detalle, type FilaDetalle, LIMITE } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
+import { useFechas } from "./Cuenta";
 import { Encabezado } from "./Detalle";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
@@ -200,19 +201,24 @@ type Props = {
 
 // Reporte en pantalla con sus columnas y encabezados. Un reporte guardado se
 // abre con sus columnas; los predeterminados muestran las columnas visibles de
-// Detalle de solicitudes. También lo usa "Descargar Excel".
+// Detalle de solicitudes. También lo usa "Descargar Excel". `fechas`: las que
+// permite su rol; las otras no se muestran aunque el reporte las tenga.
 export function verReporte(
 	rep: string | undefined,
 	lista: Guardado[] | null,
 	cols: string[] | undefined,
+	fechas: readonly string[],
 ) {
 	const reporte = reporteDe(rep, lista);
-	const visibles = columnasVisibles(cols);
+	const visibles = columnasVisibles(cols, fechas);
+	// Un reporte guardado conserva sus columnas, pero se ve en el orden de
+	// Detalle (ORDEN_COLS, sin las fechas que su rol no tiene): el orden nunca
+	// lo eligió quien lo guardó.
+	const enOrden = (cs: readonly string[]) =>
+		colsPermitidas(fechas).filter((c) => cs.includes(c));
 	const verCols: Col[] =
 		reporte.tipo === "guardado"
-			? reporte.row.cols.length
-				? (reporte.row.cols as Col[])
-				: COLS_INICIO
+			? enOrden(reporte.row.cols.length ? reporte.row.cols : COLS_INICIO)
 			: reporte.tipo === "falta"
 				? []
 				: visibles;
@@ -234,7 +240,13 @@ export function Constructor({
 	guardados,
 }: Props) {
 	const { lista, escribir } = guardados;
-	const { reporte, visibles, verCols, titulo } = verReporte(rep, lista, cols);
+	const fechas = useFechas();
+	const { reporte, visibles, verCols, titulo } = verReporte(
+		rep,
+		lista,
+		cols,
+		fechas,
+	);
 	const tabla = useRef<HTMLDivElement>(null);
 	const [rapido, setRapido] = useState({ msg: "", key: "" });
 
@@ -618,7 +630,8 @@ function FormCrear({
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => input.current?.focus(), []);
 
-	const fOcultas = FECHAS_COLS.filter((c) => !visibles.includes(c)).length;
+	const fechas = useFechas();
+	const fOcultas = fechas.filter((c) => !visibles.includes(c)).length;
 	// Nombres usados: los predeterminados y los reportes que ya guardaste.
 	const usados = new Set(
 		[

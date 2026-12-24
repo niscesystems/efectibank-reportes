@@ -8,11 +8,17 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "#/db";
-import { sesiones, usuarios } from "#/db/schema";
+import { permisosRol, sesiones, usuarios } from "#/db/schema";
 import { generarContrasena, hashContrasena } from "#/lib/contrasena";
 import {
 	ESTADOS_USUARIO,
 	type EstadoUsuario,
+	FECHAS_PERMISO,
+	IDS_PESTANA,
+	type Permisos,
+	permisoFecha,
+	permisosDe,
+	permisosSchema,
 	type Rol,
 	type Usuario,
 	usuarioSchema,
@@ -207,5 +213,59 @@ export const resetearContrasena = createServerFn({ method: "POST" })
 				await tx.delete(sesiones).where(eq(sesiones.usuarioId, data.id));
 			});
 			return { contrasena };
+		}),
+	);
+
+// --- Permisos por rol -----------------------------------------------------------
+// Del lector: "Pestañas que ve" (una fila por pestaña) y "Fechas en el reporte"
+// (una fila por columna de fecha, "fecha:<columna>"), cada una con si la tiene o
+// no. El administrador y la cuenta maestra ven todo y no se configuran.
+
+async function permisosLector(db: Database): Promise<Permisos> {
+	const ocultas = await db
+		.select({ permiso: permisosRol.permiso })
+		.from(permisosRol)
+		.where(
+			and(eq(permisosRol.rol, "lector"), eq(permisosRol.permitido, false)),
+		);
+	return permisosDe(
+		"lector",
+		ocultas.map((o) => o.permiso),
+	);
+}
+
+export const obtenerPermisos = createServerFn({ method: "GET" }).handler(
+	async (): Promise<{ lector: Permisos }> =>
+		conSesion("admin", async (db) => ({ lector: await permisosLector(db) })),
+);
+
+// Guarda todos los permisos del lector de una vez. Rigen desde la siguiente
+// petición de cada lector (el servidor los lee con la sesión).
+export const guardarPermisos = createServerFn({ method: "POST" })
+	.validator(permisosSchema)
+	.handler(async ({ data }) =>
+		conSesion("admin", async (db) => {
+			await db
+				.insert(permisosRol)
+				.values([
+					...IDS_PESTANA.map((p) => ({
+						rol: "lector" as const,
+						permiso: p,
+						permitido: data.pestanas.includes(p),
+					})),
+					...FECHAS_PERMISO.map((c) => ({
+						rol: "lector" as const,
+						permiso: permisoFecha(c),
+						permitido: data.fechas.includes(c),
+					})),
+				])
+				.onConflictDoUpdate({
+					target: [permisosRol.rol, permisosRol.permiso],
+					set: {
+						permitido: sql`excluded.permitido`,
+						actualizadoEn: sql`now()`,
+					},
+				});
+			return { lector: await permisosLector(db) };
 		}),
 	);

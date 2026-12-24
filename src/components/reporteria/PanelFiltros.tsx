@@ -15,6 +15,7 @@ import {
 	sTxt,
 } from "#/lib/balas";
 import type { Segmento } from "#/server/balas";
+import { useFechas } from "./Cuenta";
 
 type Props = {
 	filtros: Filtros;
@@ -141,7 +142,10 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 		guardar({ ...colf, [col]: cur });
 	};
 
-	const fechasActivas = SEG_FECHAS.filter(
+	// Solo las fechas que permite su rol (las otras el servidor no las filtra).
+	const permitidas = useFechas();
+	const segFechas = SEG_FECHAS.filter(([c]) => permitidas.includes(c));
+	const fechasActivas = segFechas.filter(
 		([c]) => colf[c] && !Array.isArray(colf[c]),
 	).length;
 	const nAct =
@@ -267,17 +271,20 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 						</Fragment>
 					))}
 				</section>
-				<Fechas
-					colf={colf}
-					fechaop={filtros.fechaop}
-					activas={fechasActivas}
-					filtradas={filtradas}
-					clase={clase("sg-box sg-fechabox", "fechas", fechasActivas > 0)}
-					cabeza={cabeza}
-					guardar={guardar}
-					borrar={borrar(SEG_FECHAS.map(([c]) => c))}
-					onFechaop={(fechaop) => actualizar({ fechaop })}
-				/>
+				{segFechas.length ? (
+					<Fechas
+						segFechas={segFechas}
+						colf={colf}
+						fechaop={filtros.fechaop}
+						activas={fechasActivas}
+						filtradas={filtradas}
+						clase={clase("sg-box sg-fechabox", "fechas", fechasActivas > 0)}
+						cabeza={cabeza}
+						guardar={guardar}
+						borrar={borrar(segFechas.map(([c]) => c))}
+						onFechaop={(fechaop) => actualizar({ fechaop })}
+					/>
+				) : null}
 			</div>
 		</div>
 	);
@@ -354,6 +361,7 @@ export function Lista({
 
 // Fechas: una línea por fecha, cada una con su rango y sus atajos.
 function Fechas({
+	segFechas,
 	colf,
 	fechaop,
 	activas,
@@ -364,6 +372,8 @@ function Fechas({
 	borrar,
 	onFechaop,
 }: {
+	// Las de SEG_FECHAS que permite su rol (una o las dos).
+	segFechas: readonly (typeof SEG_FECHAS)[number][];
 	colf: Colf;
 	fechaop: "o" | "y";
 	activas: number;
@@ -382,7 +392,7 @@ function Fechas({
 	onFechaop: (v: "o" | "y") => void;
 }) {
 	const y = fechaop === "y";
-	const lineas = SEG_FECHAS.map(([col, nombre, corto]) => {
+	const lineas = segFechas.map(([col, nombre, corto]) => {
 		const c = colf[col];
 		const cond = c && !Array.isArray(c) ? c : null;
 		const ga = cond
@@ -439,7 +449,9 @@ function Fechas({
 	const f = fmt(filtradas);
 	const conRango = lineas.find((l) => l.cond);
 	const nota = !activas
-		? "Escribe un rango o elige un atajo en una o en las dos fechas."
+		? lineas.length === 1
+			? "Escribe un rango o elige un atajo."
+			: "Escribe un rango o elige un atajo en una o en las dos fechas."
 		: activas === 2
 			? y
 				? `${f} registros cumplen las dos fechas.`
@@ -454,7 +466,8 @@ function Fechas({
 				borrar,
 				"Borrar rangos de fecha",
 				"fechas",
-				union,
+				// O / Y solo tiene sentido con las dos fechas.
+				lineas.length === 2 ? union : undefined,
 			)}
 			{lineas.map((l) => (
 				<LineaFecha

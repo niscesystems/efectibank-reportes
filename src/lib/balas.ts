@@ -114,11 +114,69 @@ export const VISTAS: { t: string; c: Col[] | null }[] = [
 	{ t: "Todas las columnas", c: null },
 ];
 
-// Columnas visibles: las del parámetro cols en el orden de COLS; sin parámetro, todas.
-export function columnasVisibles(cols: string[] | undefined): Col[] {
-	const set = new Set(cols?.length ? cols : COLS);
-	const v = COLS.filter((k) => set.has(k));
-	return v.length ? v : [...COLS];
+// No se muestran salvo que se elijan en "Columnas visibles" (o "Todas las
+// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja. Si se
+// eligen, van al final.
+export const OCULTAS_POR_DEFECTO: readonly Col[] = ["id_solicitud_equipo"];
+
+// Orden en que se muestran las columnas en Detalle y Constructor (y en su
+// Excel): primero estas, después las demás en el orden de la hoja y al final
+// las ocultas por defecto. No es el del original: lo pidió el dueño del
+// dashboard (2026-12-24). COLS sigue en el orden de la hoja, que es el que usa
+// la carga del Excel.
+const PRIMERAS: Col[] = [
+	"proyecto",
+	"id_solicitud",
+	"nombre_solicitud",
+	"negocio",
+	"dirigido",
+	"usuario",
+	"estado",
+	"area",
+	"resumen_solicitud",
+	"tareas",
+	"fecha_ultimo_ingreso",
+	"fecha_tentativa_producción",
+];
+export const ORDEN_COLS: Col[] = [
+	...PRIMERAS,
+	...COLS.filter(
+		(c) => !PRIMERAS.includes(c) && !OCULTAS_POR_DEFECTO.includes(c),
+	),
+	...OCULTAS_POR_DEFECTO,
+];
+
+// Las columnas que puede ver alguien con esas fechas permitidas (permiso
+// "Fechas en el reporte" de su rol), en ORDEN_COLS: todas menos las fechas que
+// no tiene.
+export const colsPermitidas = (
+	fechas: readonly string[] = FECHAS_COLS,
+): Col[] =>
+	ORDEN_COLS.filter((c) => !c.startsWith("fecha") || fechas.includes(c));
+
+// Las que se ven sin parámetro cols: las permitidas menos OCULTAS_POR_DEFECTO.
+export const colsPorDefecto = (fechas?: readonly string[]): Col[] =>
+	colsPermitidas(fechas).filter((c) => !OCULTAS_POR_DEFECTO.includes(c));
+
+// Si esas columnas son justo las de por defecto (entonces cols no va en la URL).
+export function sonPorDefecto(
+	cols: readonly string[],
+	fechas?: readonly string[],
+): boolean {
+	const d = colsPorDefecto(fechas);
+	return cols.length === d.length && d.every((c) => cols.includes(c));
+}
+
+// Columnas visibles: las del parámetro cols, en ORDEN_COLS; sin parámetro, las
+// de por defecto. Una fecha no permitida no se muestra aunque esté en cols.
+export function columnasVisibles(
+	cols: string[] | undefined,
+	fechas?: readonly string[],
+): Col[] {
+	if (!cols?.length) return colsPorDefecto(fechas);
+	const set = new Set(cols);
+	const v = colsPermitidas(fechas).filter((k) => set.has(k));
+	return v.length ? v : colsPorDefecto(fechas);
 }
 
 export const EST_COLOR: Record<string, string> = {
@@ -199,6 +257,22 @@ export const filtrosSchema = z.object({
 	ord: z.string().default("").catch(""),
 });
 export type Filtros = z.infer<typeof filtrosSchema>;
+
+// Sin los filtros y el orden sobre fechas que el usuario no puede ver (para que
+// no sirvan para deducirlas). El servidor lo aplica siempre.
+export function sinFechasOcultas<F extends Pick<Filtros, "colf" | "ord">>(
+	f: F,
+	fechas: readonly string[],
+): F {
+	const oculta = (c: string) => c.startsWith("fecha") && !fechas.includes(c);
+	return {
+		...f,
+		colf: Object.fromEntries(
+			Object.entries(f.colf).filter(([c]) => !oculta(c)),
+		),
+		ord: oculta(f.ord.replace(/^-/, "")) ? "" : f.ord,
+	};
+}
 
 export const esVacio = (v: unknown) => !v || /^-+$/.test(String(v).trim());
 export const aIso = (v: string) => {

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { EST_COLOR, fmt } from "#/lib/balas";
 import type { BusquedaGlosario } from "#/routes/_sesion/glosario";
 import type { EstadoGlosario } from "#/server/balas";
+import { usePuedeVer } from "./Cuenta";
 
 // Fases que agrupan los estados de la hoja (comparación en minúsculas).
 const FASES: [string, string[]][] = [
@@ -25,6 +26,8 @@ const registros = (n: number) => (n === 1 ? "registro" : "registros");
 
 // "Ver N en Detalle": suma Estado = [clave] a los filtros del panel y abre Detalle.
 function VerDetalle({ r }: { r: EstadoGlosario }) {
+	// Solo si puede abrir Detalle.
+	if (!usePuedeVer("detalle")) return null;
 	return (
 		<Link
 			to="/"

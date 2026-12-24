@@ -1204,3 +1204,61 @@ body {
 		margin-top: 0;
 	}
 }
+
+/* Permisos por rol (Usuarios): matriz de casillas, como la plantilla de ALSI. */
+.rp .cu-permisos {
+	margin-top: 28px;
+}
+.rp table.cu-matriz th,
+.rp table.cu-matriz td {
+	text-align: center;
+	vertical-align: middle;
+}
+.rp .cu-matriz th:first-child {
+	text-align: left;
+	font-weight: 400;
+}
+.rp .cu-matriz thead th:first-child {
+	font-weight: 600;
+}
+.rp .cu-matriz thead small {
+	display: block;
+	font-weight: 400;
+	color: var(--muted);
+}
+.rp .cu-matriz .cu-grupo th {
+	text-align: left;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--label);
+	background: var(--bg);
+}
+.rp .cu-matriz input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	accent-color: var(--navy);
+	cursor: pointer;
+}
+.rp .cu-matriz input[type="checkbox"]:disabled {
+	cursor: not-allowed;
+}
+.rp .cu-matriz .cu-grupo small {
+	display: block;
+	font-weight: 400;
+	color: var(--muted);
+}
+.rp .cu-matriz td.cu-todas {
+	background: var(--bg);
+	font-size: 13px;
+	white-space: nowrap;
+}
+.rp .cu-matriz .cu-todas .rp-link:disabled {
+	color: var(--muted);
+	cursor: default;
+	text-decoration: none;
+}
+.rp .cu-matriz .cu-nota td {
+	text-align: left;
+	font-size: 13px;
+	color: var(--label);
+}

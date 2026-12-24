@@ -5,9 +5,9 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
 	COLS,
 	type Col,
+	colsPermitidas,
 	columnasVisibles,
 	esVacio,
-	FECHAS_COLS,
 	type Filtros,
 	fCorto,
 	filtroTexto,
@@ -24,6 +24,7 @@ import {
 	LIMITE,
 } from "#/server/balas";
 import { BarraH } from "./BarraH";
+import { useFechas } from "./Cuenta";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
 
@@ -36,7 +37,9 @@ type Props = {
 };
 
 export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
-	const visibles = columnasVisibles(cols);
+	// Fechas que permite su rol: las demás no son columnas para él.
+	const fechas = useFechas();
+	const visibles = columnasVisibles(cols, fechas);
 	const tabla = useRef<HTMLDivElement>(null);
 	const partes = filtroTexto(filtros);
 	const n = datos.filtradas;
@@ -52,23 +55,34 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 			<div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
 				<div>
 					<h2 className="rp-h2">Detalle de solicitudes</h2>
-					<p className="rp-sub">
+					{/* El subtítulo y el titular no se ven (a pedido del dueño, 2026-12-24),
+					    pero quedan para lectores de pantalla y para Claude en Chrome. */}
+					<p className="sr-only">
 						Todas las columnas de la hoja Reqs_instalados_V1, con los filtros
 						del panel de la derecha.
 					</p>
 				</div>
-				<p className="rp-lead" id="titular">
+				<p className="sr-only" id="titular">
 					Con los filtros actuales hay <b>{fmt(datos.unicas)}</b> solicitudes (
 					<b>{fmt(datos.filtradas)}</b> registros por equipo):{" "}
 					<b>{fmt(datos.prd)}</b> en Producción, <b>{fmt(datos.pre)}</b> en
 					Pre-Producción y <b>{fmt(datos.sin)}</b> sin estado.
 				</p>
-				<Columnas conteo={conteo} visibles={visibles} setCols={setCols} />
-				<FechasReporte
+				<Columnas
+					conteo={conteo}
 					visibles={visibles}
-					filtros={filtros}
+					permitidas={colsPermitidas(fechas)}
 					setCols={setCols}
 				/>
+				{/* Sin ninguna fecha permitida, la barra no aparece. */}
+				{fechas.length ? (
+					<FechasReporte
+						visibles={visibles}
+						fechas={fechas}
+						filtros={filtros}
+						setCols={setCols}
+					/>
+				) : null}
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
 					<table className="rp-table">
@@ -351,10 +365,13 @@ export function TablaTareas({
 function Columnas({
 	conteo,
 	visibles,
+	permitidas,
 	setCols,
 }: {
 	conteo: string;
 	visibles: Col[];
+	// Las columnas que su rol puede ver (sin las fechas que no tiene).
+	permitidas: Col[];
 	setCols: (cols: string[]) => void;
 }) {
 	const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -398,7 +415,7 @@ function Columnas({
 			>
 				<span className="k">Columnas visibles:</span>
 				<span>
-					{visibles.length} de {COLS.length}
+					{visibles.length} de {permitidas.length}
 				</span>
 			</button>
 			<div
@@ -431,7 +448,13 @@ function Columnas({
 										fontSize: 13,
 										color: "inherit",
 									}}
-									onClick={() => setCols(v.c ? [...v.c] : [...COLS])}
+									onClick={() =>
+										setCols(
+											v.c
+												? permitidas.filter((c) => v.c?.includes(c))
+												: [...permitidas],
+										)
+									}
 								>
 									{v.t}
 								</button>
@@ -439,7 +462,7 @@ function Columnas({
 						</div>
 						<h4>Columnas</h4>
 						<div className="rp-opts">
-							{COLS.map((c) => (
+							{permitidas.map((c) => (
 								<label key={c} className="rp-opt">
 									<input
 										type="checkbox"
@@ -448,7 +471,7 @@ function Columnas({
 											const s = new Set<string>(visibles);
 											if (e.target.checked) s.add(c);
 											else s.delete(c);
-											const next = COLS.filter((k) => s.has(k));
+											const next = permitidas.filter((k) => s.has(k));
 											setCols(next.length ? next : [c]);
 										}}
 									/>
@@ -464,20 +487,23 @@ function Columnas({
 }
 
 // "Fechas en el reporte": muestra u oculta las columnas de fecha.
+// Solo con las fechas que permite su rol (`fechas`).
 function FechasReporte({
 	visibles,
+	fechas,
 	filtros,
 	setCols,
 }: {
 	visibles: Col[];
+	fechas: Col[];
 	filtros: Filtros;
 	setCols: (cols: string[]) => void;
 }) {
 	const vis = new Set<string>(visibles);
-	const onF = FECHAS_COLS.filter((c) => vis.has(c));
+	const onF = fechas.filter((c) => vis.has(c));
 	const setFechas = (keep: Set<string>) => {
 		const s = new Set<string>(visibles);
-		for (const c of FECHAS_COLS) {
+		for (const c of fechas) {
 			if (keep.has(c)) s.add(c);
 			else s.delete(c);
 		}
@@ -501,7 +527,7 @@ function FechasReporte({
 			aria-label="Fechas en el reporte"
 		>
 			<span className="k">Fechas en el reporte:</span>
-			{FECHAS_COLS.map((c) => {
+			{fechas.map((c) => {
 				const on = vis.has(c);
 				return (
 					<button
@@ -525,24 +551,32 @@ function FechasReporte({
 				<span className="k2">Atajos:</span>
 				{(
 					[
-						["Hitos clave", ["fecha_tentativa_producción", "fecha_produccion"]],
-						["Ciclo completo", FECHAS_COLS],
+						[
+							"Hitos clave",
+							fechas.filter((c) =>
+								["fecha_tentativa_producción", "fecha_produccion"].includes(c),
+							),
+						],
+						["Ciclo completo", fechas],
 						["Ninguna", []],
 					] as [string, readonly string[]][]
-				).map(([t, cs]) => {
-					const sel = cs.length === onF.length && cs.every((k) => vis.has(k));
-					return (
-						<button
-							key={t}
-							type="button"
-							className={`rp-link${sel ? " sel" : ""}`}
-							aria-pressed={sel}
-							onClick={() => setFechas(new Set(cs))}
-						>
-							{t}
-						</button>
-					);
-				})}
+				)
+					// Un atajo que se queda sin fechas permitidas no se ofrece.
+					.filter(([t, cs]) => t === "Ninguna" || cs.length)
+					.map(([t, cs]) => {
+						const sel = cs.length === onF.length && cs.every((k) => vis.has(k));
+						return (
+							<button
+								key={t}
+								type="button"
+								className={`rp-link${sel ? " sel" : ""}`}
+								aria-pressed={sel}
+								onClick={() => setFechas(new Set(cs))}
+							>
+								{t}
+							</button>
+						);
+					})}
 			</span>
 			{ocultas.length ? (
 				<p className="nota">

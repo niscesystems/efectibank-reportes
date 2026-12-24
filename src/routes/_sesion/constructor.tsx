@@ -9,7 +9,9 @@ import {
 	useGuardados,
 	verReporte,
 } from "#/components/reporteria/Constructor";
+import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
+import { sinFechasOcultas } from "#/lib/balas";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/constructor")({
@@ -30,10 +32,13 @@ export const Route = createFileRoute("/_sesion/constructor")({
 });
 
 function PaginaConstructor() {
-	const { cols, rep, ...filtros } = Route.useSearch();
+	const { cols, rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	const guardados = useGuardados();
+	const fechas = useFechas();
+	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
+	const filtros = sinFechasOcultas(pedido, fechas);
 	return (
 		<Marco
 			pestana="constructor"
@@ -45,6 +50,7 @@ function PaginaConstructor() {
 					rep,
 					guardados.lista,
 					cols,
+					fechas,
 				);
 				return {
 					modo: "detalle",

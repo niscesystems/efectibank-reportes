@@ -7,9 +7,12 @@ import {
 	MarcoCuenta,
 	mensajeError,
 } from "#/components/reporteria/Cuenta";
-import { isoDMY } from "#/lib/balas";
+import { type Col, isoDMY, lbl } from "#/lib/balas";
 import {
+	FECHAS_PERMISO,
 	NOMBRE_ROL,
+	PESTANAS,
+	type Permisos as PermisosRol,
 	ROLES_ASIGNABLES,
 	SIN_PERMISO,
 	sugerirUsuario,
@@ -19,14 +22,20 @@ import {
 	actualizarUsuario,
 	crearUsuario,
 	type FilaUsuario,
+	guardarPermisos,
 	listarUsuarios,
+	obtenerPermisos,
 	resetearContrasena,
 } from "#/server/usuarios";
 
 export const Route = createFileRoute("/_sesion/usuarios")({
 	loader: async () => {
 		try {
-			return await listarUsuarios();
+			const [lista, permisos] = await Promise.all([
+				listarUsuarios(),
+				obtenerPermisos(),
+			]);
+			return { ...lista, permisos };
 		} catch (e) {
 			// Un lector que llega aquí por la URL vuelve al Detalle.
 			if (e instanceof Error && e.message === SIN_PERMISO)
@@ -50,7 +59,7 @@ const nombreDe = (u: Pick<FilaUsuario, "nombre" | "apellido">) =>
 	`${u.nombre} ${u.apellido}`;
 
 function Usuarios() {
-	const { yo, usuarios } = Route.useLoaderData();
+	const { yo, usuarios, permisos } = Route.useLoaderData();
 	const [abierto, setAbierto] = useState<Abierto | null>(null);
 	const activos = usuarios.filter((u) => u.estado === "activo").length;
 
@@ -65,9 +74,9 @@ function Usuarios() {
 						<p className="rp-sub">
 							Quién puede entrar al dashboard, con su usuario o su correo.{" "}
 							<b>Administrador</b>: ve todo, carga el Excel y gestiona usuarios.{" "}
-							<b>Lector</b>: ve las pestañas, la ficha y descarga Excel. La{" "}
-							<b>cuenta maestra</b> (usuario admin) puede todo y solo se
-							modifica entrando con ella.
+							<b>Lector</b>: ve las pestañas y fechas que marques en Permisos
+							por rol, la ficha y descarga Excel. La <b>cuenta maestra</b>{" "}
+							(usuario admin) puede todo y solo se modifica entrando con ella.
 						</p>
 					</div>
 					<button
@@ -145,6 +154,7 @@ function Usuarios() {
 					</table>
 				</div>
 			</section>
+			<Permisos inicial={permisos.lector} />
 			{abierto?.tipo === "crear" || abierto?.tipo === "editar" ? (
 				<FormUsuario
 					u={abierto.tipo === "editar" ? abierto.u : null}
@@ -499,5 +509,208 @@ function Clave({
 				</div>
 			</div>
 		</Dialogo>
+	);
+}
+
+// "Permisos por rol": qué pestañas y qué fechas del reporte ve el lector. El
+// administrador (y la cuenta maestra) ve todo; su columna no se edita. Cada
+// casilla se guarda al marcarla y rige desde la siguiente página que abra el
+// lector; el servidor es el que decide, la casilla solo lo configura.
+function Permisos({ inicial }: { inicial: PermisosRol }) {
+	const guardar = useServerFn(guardarPermisos);
+	const [lector, setLector] = useState(inicial);
+	const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+	const [ocupado, setOcupado] = useState(false);
+
+	const aplicar = async (nuevo: PermisosRol, hecho: string) => {
+		const antes = lector;
+		setLector(nuevo);
+		setOcupado(true);
+		setMsg(null);
+		try {
+			const r = await guardar({ data: nuevo });
+			setLector(r.lector);
+			setMsg({ t: `Guardado: ${hecho}` });
+		} catch (e) {
+			setLector(antes);
+			setMsg({ t: mensajeError(e), err: true });
+		} finally {
+			setOcupado(false);
+		}
+	};
+	const cambiarPestana = (p: (typeof PESTANAS)[number], ve: boolean) =>
+		aplicar(
+			{
+				...lector,
+				pestanas: ve
+					? [...lector.pestanas, p.id]
+					: lector.pestanas.filter((x) => x !== p.id),
+			},
+			`el lector ${ve ? "ahora ve" : "ya no ve"} ${p.t}.`,
+		);
+	const cambiarFechas = (fechas: Col[], hecho: string) =>
+		aplicar(
+			{ ...lector, fechas: FECHAS_PERMISO.filter((c) => fechas.includes(c)) },
+			hecho,
+		);
+	const nF = lector.fechas.length;
+	const casillaAdmin = (que: string) => (
+		<input
+			type="checkbox"
+			checked
+			disabled
+			aria-label={`${NOMBRE_ROL.admin}: ve ${que} (siempre)`}
+		/>
+	);
+
+	return (
+		<section className="cu-usuarios cu-permisos" aria-labelledby="permisos-t">
+			<div className="cu-cab">
+				<div>
+					<h2 className="rp-h2" id="permisos-t">
+						Permisos por rol
+					</h2>
+					<p className="rp-sub">
+						Qué pestañas y qué fechas del reporte ve cada rol. Si un lector
+						entra a una pestaña que no tiene, lo lleva a la primera que sí. Una
+						fecha sin marcar no aparece en ninguna tabla, filtro, Excel ni
+						ficha. Los cambios se guardan al marcar y rigen desde la siguiente
+						página que abra.
+					</p>
+				</div>
+			</div>
+			<div className="rp-tablewrap">
+				<table className="rp-table cu-matriz">
+					<caption className="sr-only">
+						Permisos por rol: el lector ve {lector.pestanas.length} de{" "}
+						{PESTANAS.length} pestañas y {nF} de {FECHAS_PERMISO.length} fechas
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">Permiso</th>
+							<th scope="col">
+								{NOMBRE_ROL.admin}
+								<small>siempre todo</small>
+							</th>
+							<th scope="col">
+								{NOMBRE_ROL.lector}
+								<small>
+									{lector.pestanas.length} de {PESTANAS.length} pestañas · {nF}{" "}
+									de {FECHAS_PERMISO.length} fechas
+								</small>
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr className="cu-grupo">
+							<th scope="rowgroup" colSpan={3}>
+								Pestañas que ve
+							</th>
+						</tr>
+						{PESTANAS.map((p) => {
+							const ve = lector.pestanas.includes(p.id);
+							// La última que le queda no se puede quitar.
+							const ultima = ve && lector.pestanas.length === 1;
+							return (
+								<tr key={p.id}>
+									<th scope="row">{p.t}</th>
+									<td>{casillaAdmin(p.t)}</td>
+									<td>
+										<input
+											type="checkbox"
+											checked={ve}
+											disabled={ocupado || ultima}
+											title={
+												ultima
+													? "El lector tiene que ver al menos una pestaña."
+													: undefined
+											}
+											aria-label={`${NOMBRE_ROL.lector}: ve ${p.t}`}
+											onChange={(e) => cambiarPestana(p, e.target.checked)}
+										/>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+					<tbody>
+						<tr className="cu-grupo">
+							<th scope="rowgroup" colSpan={2}>
+								Fechas en el reporte
+								<small>Detalle de solicitudes y Constructor de Reportes</small>
+							</th>
+							<td className="cu-todas">
+								<button
+									type="button"
+									className="rp-link"
+									disabled={ocupado || nF === FECHAS_PERMISO.length}
+									onClick={() =>
+										cambiarFechas(
+											[...FECHAS_PERMISO],
+											"el lector ve todas las fechas.",
+										)
+									}
+								>
+									Todas
+								</button>
+								<span aria-hidden="true"> · </span>
+								<button
+									type="button"
+									className="rp-link"
+									disabled={ocupado || nF === 0}
+									onClick={() =>
+										cambiarFechas(
+											[],
+											"el lector no ve fechas ni la barra Fechas en el reporte.",
+										)
+									}
+								>
+									Ninguna
+								</button>
+							</td>
+						</tr>
+						{FECHAS_PERMISO.map((c) => {
+							const ve = lector.fechas.includes(c);
+							return (
+								<tr key={c}>
+									<th scope="row">{lbl(c)}</th>
+									<td>{casillaAdmin(lbl(c))}</td>
+									<td>
+										<input
+											type="checkbox"
+											checked={ve}
+											disabled={ocupado}
+											aria-label={`${NOMBRE_ROL.lector}: ve ${lbl(c)}`}
+											onChange={(e) =>
+												cambiarFechas(
+													e.target.checked
+														? [...lector.fechas, c]
+														: lector.fechas.filter((x) => x !== c),
+													`el lector ${e.target.checked ? "ahora ve" : "ya no ve"} ${lbl(c)}.`,
+												)
+											}
+										/>
+									</td>
+								</tr>
+							);
+						})}
+						{nF === 0 ? (
+							<tr className="cu-nota">
+								<td colSpan={3}>
+									Sin fechas marcadas, el lector no ve la barra “Fechas en el
+									reporte” ni columnas de fecha.
+								</td>
+							</tr>
+						) : null}
+					</tbody>
+				</table>
+			</div>
+			<p
+				className={msg ? `cu-aviso ${msg.err ? "err" : "ok"}` : "sr-only"}
+				role={msg?.err ? "alert" : "status"}
+			>
+				{msg?.t ?? ""}
+			</p>
+		</section>
 	);
 }

@@ -6,11 +6,24 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useRef } from "react";
-import { esAdmin, NOMBRE_ROL } from "#/lib/cuenta";
+import type { Col } from "#/lib/balas";
+import { esAdmin, NOMBRE_ROL, PESTANAS, type Pestana } from "#/lib/cuenta";
 import { cerrarSesion } from "#/server/sesion";
-import { PESTANAS, sinDefectos } from "./Marco";
+import { sinDefectos } from "./Marco";
 
 const sesionApi = getRouteApi("/_sesion");
+
+// Si el usuario puede abrir esa pestaña (para no mostrar enlaces a las que no).
+export function usePuedeVer(pestana: Pestana) {
+	const { usuario } = sesionApi.useLoaderData();
+	return usuario.pestanas.includes(pestana);
+}
+
+// Las columnas de fecha que puede ver (permiso "Fechas en el reporte"). El
+// servidor ya las manda vacías; esto es para no mostrar sus columnas ni botones.
+export function useFechas(): Col[] {
+	return sesionApi.useLoaderData().usuario.fechas;
+}
 
 const iniciales = (n: string, a: string) =>
 	`${n.trim()[0] ?? ""}${a.trim()[0] ?? ""}`.toUpperCase();
@@ -95,6 +108,7 @@ export function MarcoCuenta({
 	subtitulo: string;
 	children: React.ReactNode;
 }) {
+	const { usuario } = sesionApi.useLoaderData();
 	return (
 		<div className="rp">
 			<header className="rp-head" id="encabezado">
@@ -119,16 +133,18 @@ export function MarcoCuenta({
 					</div>
 					<div className="rp-tabsrow">
 						<nav className="rp-tabs" id="pestanas" aria-label="Pestañas">
-							{PESTANAS.map((p) => (
-								<Link
-									key={p.id}
-									to={p.to}
-									search={sinDefectos}
-									className="rp-pill"
-								>
-									{p.t}
-								</Link>
-							))}
+							{PESTANAS.filter((p) => usuario.pestanas.includes(p.id)).map(
+								(p) => (
+									<Link
+										key={p.id}
+										to={p.to}
+										search={sinDefectos}
+										className="rp-pill"
+									>
+										{p.t}
+									</Link>
+								),
+							)}
 						</nav>
 					</div>
 				</div>

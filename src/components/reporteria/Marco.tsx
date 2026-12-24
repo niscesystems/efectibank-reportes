@@ -12,7 +12,7 @@ import {
 	nFiltros,
 	tareasPorDefecto,
 } from "#/lib/balas";
-import { esAdmin, SIN_PERMISO } from "#/lib/cuenta";
+import { esAdmin, PESTANAS, type Pestana, SIN_PERMISO } from "#/lib/cuenta";
 import type { FuenteLibro } from "#/lib/excel/descargar";
 import type { Carga, Marco as DatosMarco } from "#/server/balas";
 import {
@@ -46,21 +46,6 @@ export const sinDefectos = (prev: Record<string, unknown>) =>
 				!(k in DEFECTOS && JSON.stringify(v) === JSON.stringify(DEFECTOS[k])),
 		),
 	);
-
-export type Pestana =
-	| "detalle"
-	| "resumen"
-	| "constructor"
-	| "tareas"
-	| "glosario";
-
-export const PESTANAS: { id: Pestana; to: string; t: string }[] = [
-	{ id: "detalle", to: "/", t: "Detalle de solicitudes" },
-	{ id: "resumen", to: "/resumen", t: "Resumen ejecutivo" },
-	{ id: "constructor", to: "/constructor", t: "Constructor de Reportes" },
-	{ id: "tareas", to: "/tareas", t: "Tareas Solicitudes" },
-	{ id: "glosario", to: "/glosario", t: "Glosario" },
-];
 
 const ZONA = "America/Lima";
 function fuenteTxt(c: Carga) {
@@ -482,17 +467,19 @@ export function Marco({
 					</div>
 					<div className="rp-tabsrow">
 						<nav className="rp-tabs" id="pestanas" aria-label="Pestañas">
-							{PESTANAS.map((p) => (
-								<Link
-									key={p.id}
-									to={p.to}
-									search={sinDefectos}
-									aria-current={p.id === pestana ? "page" : undefined}
-									className={`rp-pill${p.id === pestana ? " on" : ""}`}
-								>
-									{p.t}
-								</Link>
-							))}
+							{PESTANAS.filter((p) => usuario.pestanas.includes(p.id)).map(
+								(p) => (
+									<Link
+										key={p.id}
+										to={p.to}
+										search={sinDefectos}
+										aria-current={p.id === pestana ? "page" : undefined}
+										className={`rp-pill${p.id === pestana ? " on" : ""}`}
+									>
+										{p.t}
+									</Link>
+								),
+							)}
 						</nav>
 						{sinPanel ? null : (
 							<button

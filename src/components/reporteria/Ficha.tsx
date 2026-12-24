@@ -11,6 +11,7 @@ import {
 	type TareaVista,
 } from "#/lib/balas";
 import { type Ficha as DatosFicha, obtenerFicha } from "#/server/balas";
+import { useFechas } from "./Cuenta";
 
 const ETIQUETA: Record<(typeof FICHA_COMUNES)[number], string> = {
 	nombre_solicitud: "Nombre",
@@ -87,6 +88,9 @@ function Ficha({
 	error?: boolean;
 }) {
 	const navigate = useNavigate();
+	// Fechas que permite su rol: las otras llegan vacías y no se muestran.
+	const fechas: readonly string[] = useFechas();
+	const hitos = HITOS.filter(([c]) => fechas.includes(c));
 	const dialogo = useRef<HTMLDialogElement>(null);
 	const cerrar = () =>
 		navigate({
@@ -241,22 +245,26 @@ function Ficha({
 										</dl>
 									) : null}
 
-									<ol className="fx-hitos" aria-label="Fechas del registro">
-										{HITOS.map(([c, nombre]) => {
-											const f = esVacio(r[c]) ? "" : r[c];
-											return (
-												<li key={c} className={f ? "on" : undefined}>
-													<span className="fx-dot" aria-hidden="true" />
-													<span className="fx-hn">{nombre}</span>
-													<span className="fx-hf">{f || "—"}</span>
-												</li>
-											);
-										})}
-									</ol>
-									<p className="fx-tent">
-										Fecha tentativa de producción:{" "}
-										<b>{valor(r.fecha_tentativa_producción)}</b>
-									</p>
+									{hitos.length ? (
+										<ol className="fx-hitos" aria-label="Fechas del registro">
+											{hitos.map(([c, nombre]) => {
+												const f = esVacio(r[c]) ? "" : r[c];
+												return (
+													<li key={c} className={f ? "on" : undefined}>
+														<span className="fx-dot" aria-hidden="true" />
+														<span className="fx-hn">{nombre}</span>
+														<span className="fx-hf">{f || "—"}</span>
+													</li>
+												);
+											})}
+										</ol>
+									) : null}
+									{fechas.includes("fecha_tentativa_producción") ? (
+										<p className="fx-tent">
+											Fecha tentativa de producción:{" "}
+											<b>{valor(r.fecha_tentativa_producción)}</b>
+										</p>
+									) : null}
 
 									<dl className="fx-datos chico">
 										<div>

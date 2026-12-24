@@ -4,9 +4,10 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
+import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
 import { Resumen } from "#/components/reporteria/Resumen";
-import { columnasVisibles, lbl } from "#/lib/balas";
+import { columnasVisibles, lbl, sinFechasOcultas } from "#/lib/balas";
 import { obtenerFilasExcel, obtenerResumen } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/resumen")({
@@ -22,9 +23,13 @@ export const Route = createFileRoute("/_sesion/resumen")({
 });
 
 function PaginaResumen() {
-	const { cols, rep: _rep, ...filtros } = Route.useSearch();
+	const { cols, rep: _rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
+	// Las fechas que no permite su rol tampoco van como columnas del Excel.
+	const fechas = useFechas();
+	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
+	const filtros = sinFechasOcultas(pedido, fechas);
 	return (
 		<Marco
 			pestana="resumen"
@@ -32,7 +37,7 @@ function PaginaResumen() {
 			filtros={filtros}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
-				const visibles = columnasVisibles(cols);
+				const visibles = columnasVisibles(cols, fechas);
 				return {
 					modo: "resumen",
 					nombre: "Resumen ejecutivo",

@@ -4,9 +4,15 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
+import { useFechas } from "#/components/reporteria/Cuenta";
 import { Detalle } from "#/components/reporteria/Detalle";
 import { Marco } from "#/components/reporteria/Marco";
-import { COLS, columnasVisibles, lbl } from "#/lib/balas";
+import {
+	columnasVisibles,
+	lbl,
+	sinFechasOcultas,
+	sonPorDefecto,
+} from "#/lib/balas";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/")({
@@ -27,9 +33,13 @@ export const Route = createFileRoute("/_sesion/")({
 });
 
 function PaginaDetalle() {
-	const { cols, rep: _rep, ...filtros } = Route.useSearch();
+	const { cols, rep: _rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
+	// Las fechas que no permite su rol tampoco van como columnas del Excel.
+	const fechas = useFechas();
+	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
+	const filtros = sinFechasOcultas(pedido, fechas);
 	return (
 		<Marco
 			pestana="detalle"
@@ -37,7 +47,7 @@ function PaginaDetalle() {
 			filtros={filtros}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
-				const visibles = columnasVisibles(cols);
+				const visibles = columnasVisibles(cols, fechas);
 				return {
 					modo: "detalle",
 					nombre: "Detalle de solicitudes",
@@ -53,7 +63,8 @@ function PaginaDetalle() {
 				cols={cols}
 				actualizar={actualizar}
 				setCols={(next) =>
-					actualizar({ cols: next.length === COLS.length ? undefined : next })
+					// Las de por defecto no se escriben en la URL.
+					actualizar({ cols: sonPorDefecto(next, fechas) ? undefined : next })
 				}
 			/>
 		</Marco>

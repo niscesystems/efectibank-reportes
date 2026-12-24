@@ -2,6 +2,7 @@
 // validaciones de los formularios y mensajes). Sin acceso a la base.
 
 import { z } from "zod";
+import { type Col, FECHAS_COLS } from "./balas";
 
 // root: la cuenta maestra (usuario "admin"), una sola, creada por script.
 // Gestiona a todos y nadie más puede editarla. admin: ve todo, carga el Excel y
@@ -22,6 +23,47 @@ export const NOMBRE_ROL: Record<Rol, string> = {
 	lector: "Lector",
 };
 
+// Las pestañas de la reportería, en el orden del encabezado. Son también los
+// permisos "Pestañas que ve" de la pantalla Usuarios.
+export const PESTANAS = [
+	{ id: "detalle", to: "/", t: "Detalle de solicitudes" },
+	{ id: "resumen", to: "/resumen", t: "Resumen ejecutivo" },
+	{ id: "constructor", to: "/constructor", t: "Constructor de Reportes" },
+	{ id: "tareas", to: "/tareas", t: "Tareas Solicitudes" },
+	{ id: "glosario", to: "/glosario", t: "Glosario" },
+] as const;
+export type Pestana = (typeof PESTANAS)[number]["id"];
+export const IDS_PESTANA = PESTANAS.map((p) => p.id) as [Pestana, ...Pestana[]];
+
+// "Fechas en el reporte": las columnas de fecha de Detalle y Constructor. En
+// permisos_rol cada una va como "fecha:<columna>" (fecha:fecha_produccion).
+export const FECHAS_PERMISO = FECHAS_COLS as [Col, ...Col[]];
+export const permisoFecha = (c: string) => `fecha:${c}`;
+
+// Lo que ve cada rol: el administrador (y la cuenta maestra) siempre todo; el
+// lector, lo que marque un administrador. Un permiso sin fila guardada se tiene.
+// `ocultas`: los permisos guardados como no permitidos ("tareas", "fecha:…").
+export function permisosDe(
+	rol: Rol,
+	ocultas: readonly string[] = [],
+): { pestanas: Pestana[]; fechas: Col[] } {
+	if (esAdmin(rol))
+		return { pestanas: [...IDS_PESTANA], fechas: [...FECHAS_PERMISO] };
+	return {
+		pestanas: IDS_PESTANA.filter((p) => !ocultas.includes(p)),
+		fechas: FECHAS_PERMISO.filter((c) => !ocultas.includes(permisoFecha(c))),
+	};
+}
+
+export const permisosSchema = z.object({
+	pestanas: z
+		.array(z.enum(IDS_PESTANA))
+		.min(1, "El lector tiene que ver al menos una pestaña."),
+	// Puede quedar vacía: entonces no ve "Fechas en el reporte".
+	fechas: z.array(z.enum(FECHAS_PERMISO)),
+});
+export type Permisos = z.infer<typeof permisosSchema>;
+
 export type Usuario = {
 	id: string;
 	nombre: string;
@@ -29,7 +71,15 @@ export type Usuario = {
 	usuario: string | null;
 	email: string | null;
 	rol: Rol;
+	// Pestañas que puede abrir y columnas de fecha que ve (todo para un
+	// administrador).
+	pestanas: Pestana[];
+	fechas: Col[];
 };
+
+// La primera pestaña que puede abrir (adonde va si entra a una que no).
+export const inicioDe = (pestanas: readonly Pestana[]) =>
+	PESTANAS.find((p) => pestanas.includes(p.id))?.to ?? "/perfil";
 
 export const SIN_PERMISO =
 	"Tu usuario es de lectura: esto lo puede hacer un administrador.";

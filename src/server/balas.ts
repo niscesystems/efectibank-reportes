@@ -11,6 +11,7 @@ import {
 	type Col,
 	type Colf,
 	esVacio,
+	FECHAS_COLS,
 	FICHA_COMUNES,
 	type Fila,
 	type FilaTarea,
@@ -23,6 +24,7 @@ import {
 	ordenar,
 	SEG_FLAGS,
 	SEGS,
+	sinFechasOcultas,
 	sKey,
 	type TareaVista,
 	TS_SEGS,
@@ -33,6 +35,7 @@ import {
 	tsKey,
 	tsPend,
 } from "#/lib/balas";
+import type { Usuario } from "#/lib/cuenta";
 import { conSesion } from "./acceso";
 
 // --- De la base a texto de hoja ------------------------------------------------
@@ -41,6 +44,26 @@ const dmy = (iso: string | null) =>
 	iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
 const siNo = (b: boolean | null, vacio = "-") =>
 	b == null ? vacio : b ? "Si" : "No";
+
+// Permiso "Fechas en el reporte": las fechas que el usuario no tiene quedan
+// vacías en cada fila (tabla, Excel y ficha), y los filtros y el orden sobre
+// ellas se ignoran. Así no aparecen aunque se pidan escribiendo la URL.
+function conFechasDe<F extends Pick<Filtros, "colf" | "ord">>(
+	usuario: Usuario,
+	filas: Fila[],
+	f: F,
+): { filas: Fila[]; f: F } {
+	const ocultas = FECHAS_COLS.filter((c) => !usuario.fechas.includes(c));
+	if (!ocultas.length) return { filas, f };
+	return {
+		filas: filas.map((r) => {
+			const c = { ...r };
+			for (const k of ocultas) c[k] = "";
+			return c;
+		}),
+		f: sinFechasOcultas(f, usuario.fechas),
+	};
+}
 
 type Registro = typeof registros.$inferSelect;
 type Tarea = typeof tareas.$inferSelect;
@@ -289,9 +312,9 @@ function porEstado(vista: Fila[]) {
 export const obtenerDetalle = createServerFn({ method: "GET" })
 	.validator(filtrosSchema)
 	.handler(
-		async ({ data: f }): Promise<Detalle> =>
-			conSesion("lector", async (db) => {
-				const [{ filas, ts, carga }, glo] = await Promise.all([
+		async ({ data: pedido }): Promise<Detalle> =>
+			conSesion({ pestana: ["detalle", "constructor"] }, async (db, yo) => {
+				const [hoja, glo] = await Promise.all([
 					datosHoja(db),
 					db
 						.select({
@@ -300,6 +323,8 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 						})
 						.from(glosario),
 				]);
+				const { ts, carga } = hoja;
+				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
 				const vista = ordenar(filtrar(filas, f), f.ord);
 				const est = porEstado(vista);
 				const n = (e: string) => est.find((x) => x.estado === e)?.n ?? 0;
@@ -328,11 +353,15 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 export const obtenerFilasExcel = createServerFn({ method: "GET" })
 	.validator(filtrosSchema)
 	.handler(
-		async ({ data: f }): Promise<Fila[]> =>
-			conSesion("lector", async (db) => {
-				const { filas } = await datosHoja(db);
-				return ordenar(filtrar(filas, f), f.ord);
-			}),
+		async ({ data: pedido }): Promise<Fila[]> =>
+			conSesion(
+				{ pestana: ["detalle", "resumen", "constructor"] },
+				async (db, yo) => {
+					const hoja = await datosHoja(db);
+					const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
+					return ordenar(filtrar(filas, f), f.ord);
+				},
+			),
 	);
 
 // --- Ficha de una solicitud (lo único que no está en la web original) ------------
@@ -349,28 +378,33 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 	.validator(z.string().trim().min(1).max(100))
 	.handler(
 		async ({ data: sol }): Promise<Ficha> =>
-			conSesion("lector", async (db) => {
-				const { filas, ts } = await datosHoja(db);
-				const propias = filas
-					.filter((r) => r.id_solicitud.trim() === sol)
-					.reverse();
-				const comunes: Ficha["comunes"] = {};
-				for (const c of FICHA_COMUNES) {
-					const vals = new Set(propias.map((r) => r[c]));
-					if (vals.size === 1) comunes[c] = propias[0][c];
-				}
-				return {
-					sol,
-					comunes,
-					registros: propias.map((r) => {
-						const g = ts.porFila.get(r.fila);
-						return { ...r, listaTareas: g?.items ?? [], pend: g?.pend ?? 0 };
-					}),
-					sueltas: ts.sinSol.filter(
-						(t) => !esVacio(t.solicitud) && t.solicitud.trim() === sol,
-					),
-				};
-			}),
+			conSesion(
+				{ pestana: ["detalle", "constructor", "tareas"] },
+				async (db, yo) => {
+					const hoja = await datosHoja(db);
+					const { ts } = hoja;
+					const { filas } = conFechasDe(yo, hoja.filas, { colf: {}, ord: "" });
+					const propias = filas
+						.filter((r) => r.id_solicitud.trim() === sol)
+						.reverse();
+					const comunes: Ficha["comunes"] = {};
+					for (const c of FICHA_COMUNES) {
+						const vals = new Set(propias.map((r) => r[c]));
+						if (vals.size === 1) comunes[c] = propias[0][c];
+					}
+					return {
+						sol,
+						comunes,
+						registros: propias.map((r) => {
+							const g = ts.porFila.get(r.fila);
+							return { ...r, listaTareas: g?.items ?? [], pend: g?.pend ?? 0 };
+						}),
+						sueltas: ts.sinSol.filter(
+							(t) => !esVacio(t.solicitud) && t.solicitud.trim() === sol,
+						),
+					};
+				},
+			),
 	);
 
 // --- Resumen ejecutivo -----------------------------------------------------------
@@ -423,9 +457,13 @@ function contar<K extends string>(vista: Fila[], col: Col, nombre: K) {
 export const obtenerResumen = createServerFn({ method: "GET" })
 	.validator(filtrosSchema)
 	.handler(
-		async ({ data: f }): Promise<Resumen> =>
-			conSesion("lector", async (db) => {
+		async ({ data: pedido }): Promise<Resumen> =>
+			conSesion({ pestana: "resumen" }, async (db, yo) => {
 				const { filas, carga } = await datosHoja(db);
+				// Los gráficos usan todas las fechas (el de pases a producción se
+				// muestra a todos: son totales por mes), pero el panel no filtra por
+				// fechas que el usuario no ve.
+				const f = sinFechasOcultas(pedido, yo.fechas);
 				const vista = filtrar(filas, f);
 				const equipoEstado = new Map<string, number>();
 				for (const r of vista) {
@@ -469,7 +507,7 @@ export const obtenerTareas = createServerFn({ method: "GET" })
 	.validator(tareasSchema)
 	.handler(
 		async ({ data: f }): Promise<Tareas> =>
-			conSesion("lector", async (db) => {
+			conSesion({ pestana: "tareas" }, async (db) => {
 				const [regs, tars, [ultima]] = await Promise.all([
 					db
 						.select({
@@ -579,7 +617,7 @@ export type Glosario = Pick<Marco, "carga" | "hoja"> & {
 
 export const obtenerGlosario = createServerFn({ method: "GET" }).handler(
 	async (): Promise<Glosario> =>
-		conSesion("lector", async (db) => {
+		conSesion({ pestana: "glosario" }, async (db) => {
 			const [{ filas, carga }, hoja] = await Promise.all([
 				datosHoja(db),
 				db.select().from(glosario).orderBy(glosario.orden),
