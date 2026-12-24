@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_sesion/constructor")({
 	loader: ({ deps }) =>
 		obtenerDetalle({ data: { ...deps, desde: "constructor" } }),
 	head: () => ({
-		meta: [{ title: "Constructor de Reportes | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Reportes | Sistematización y Herramientas" }],
 	}),
 	component: PaginaConstructor,
 });

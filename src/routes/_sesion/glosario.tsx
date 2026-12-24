@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_sesion/glosario")({
 	// Los filtros del panel no se aplican aquí: el número es el de hoy en toda la hoja.
 	loader: () => obtenerGlosario(),
 	head: () => ({
-		meta: [{ title: "Glosario de estados | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Glosario de estados | Sistematización y Herramientas" }],
 	}),
 	component: PaginaGlosario,
 });

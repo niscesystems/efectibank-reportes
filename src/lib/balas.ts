@@ -115,14 +115,27 @@ export const VISTAS: { t: string; c: Col[] | null }[] = [
 ];
 
 // No se muestran salvo que se elijan en "Columnas visibles" (o "Todas las
-// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja (si se
-// elige, va al final), y las tareas ya se ven junto al nombre de la solicitud
-// (si se elige la columna, va en su lugar de PRIMERAS). Las dos, a pedido del
-// dueño (2026-12-24).
-export const OCULTAS_POR_DEFECTO: readonly Col[] = [
-	"id_solicitud_equipo",
-	"tareas",
-];
+// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja. Si se
+// elige, va al final.
+export const OCULTAS_POR_DEFECTO: readonly Col[] = ["id_solicitud_equipo"];
+
+// La columna Tareas no se dibuja en la tabla (a pedido del dueño, 2026-12-24):
+// elegida en "Columnas visibles" (lo está por defecto), se ve como el ícono
+// junto al nombre de la solicitud (`NombreConTareas` en Detalle.tsx), y en el
+// Excel va como columna con su texto (`TAREAS_VAL`). Estas son las columnas
+// que sí se dibujan.
+export const colsDeTabla = (cols: readonly Col[]): Col[] =>
+	cols.filter((c) => c !== "tareas");
+
+// Valores de "tareas" en cada registro (los calcula el servidor con la hoja
+// Tareas): son las opciones de la caja Tareas del panel, cada una con el ícono
+// que va junto al nombre (`IconoTareas` en PanelFiltros.tsx), y el texto de la
+// columna Tareas en el Excel.
+export const TAREAS_VAL = {
+	pend: "Con pendientes",
+	ok: "Todas concluidas",
+	sin: "Sin tareas",
+} as const;
 
 // Orden en que se muestran las columnas en Detalle y Constructor (y en su
 // Excel): primero estas, después las demás en el orden de la hoja y al final
@@ -148,7 +161,7 @@ export const ORDEN_COLS: Col[] = [
 	...COLS.filter(
 		(c) => !PRIMERAS.includes(c) && !OCULTAS_POR_DEFECTO.includes(c),
 	),
-	...OCULTAS_POR_DEFECTO.filter((c) => !PRIMERAS.includes(c)),
+	...OCULTAS_POR_DEFECTO,
 ];
 
 // Las columnas que puede ver alguien con esas fechas permitidas (permiso
@@ -181,7 +194,8 @@ export function columnasVisibles(
 	if (!cols?.length) return colsPorDefecto(fechas);
 	const set = new Set(cols);
 	const v = colsPermitidas(fechas).filter((k) => set.has(k));
-	return v.length ? v : colsPorDefecto(fechas);
+	// Con solo Tareas no habría ninguna columna que dibujar.
+	return colsDeTabla(v).length ? v : colsPorDefecto(fechas);
 }
 
 export const EST_COLOR: Record<string, string> = {
@@ -269,7 +283,13 @@ export const filtrosSchema = z.object({
 		.default({})
 		.catch({}),
 	fechaop: z.enum(["o", "y"]).default("o").catch("o"),
-	ord: z.string().default("").catch(""),
+	// Un orden por Tareas (de un enlace o un reporte guardado de antes) se descarta:
+	// la tabla no tiene esa columna, así que no habría cómo verlo ni quitarlo.
+	ord: z
+		.string()
+		.transform((o) => (o.replace(/^-/, "") === "tareas" ? "" : o))
+		.default("")
+		.catch(""),
 });
 export type Filtros = z.infer<typeof filtrosSchema>;
 
@@ -564,6 +584,12 @@ export const TS_COLS = [
 	"flag_eliminado",
 ] as const;
 export type TsCol = (typeof TS_COLS)[number];
+// Las que se ven en la tabla de Tareas Solicitudes y en su Excel: sin ID tarea
+// ni ID registro (a pedido del dueño, 2026-12-24). La búsqueda sigue mirando
+// todas, así que un TAR_… o SOLEQ_… escrito en ella se encuentra igual.
+export const TS_VISIBLES: readonly TsCol[] = TS_COLS.filter(
+	(c) => c !== "id_tarea" && c !== "id_solicitud_equipo",
+);
 export type FilaTarea = Record<TsCol, string> & { fila: string };
 
 export const TS_LBL: Record<TsCol, string> = {

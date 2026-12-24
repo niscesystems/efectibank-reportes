@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_sesion/usuarios")({
 		}
 	},
 	head: () => ({
-		meta: [{ title: "Usuarios | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Usuarios | Sistematización y Herramientas" }],
 	}),
 	component: Usuarios,
 });
@@ -667,7 +667,7 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 						<tr className="cu-grupo">
 							<th scope="rowgroup" colSpan={2}>
 								Fechas en el reporte
-								<small>Detalle de solicitudes y Constructor de Reportes</small>
+								<small>Solicitudes y Reportes</small>
 							</th>
 							<td className="cu-todas">
 								<button

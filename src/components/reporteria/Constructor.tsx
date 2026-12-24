@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
 	COLS,
 	type Col,
+	colsDeTabla,
 	colsPermitidas,
 	columnasVisibles,
 	esVacio,
@@ -50,7 +51,7 @@ type Predef = {
 const PREDEF: Record<"produccion" | "iniciativas", Predef> = {
 	produccion: {
 		t: "Reportes Producción",
-		d: "Solicitudes con fecha de producción (columna P) o fecha tentativa de producción (columna K). Se muestran con las columnas y fechas que tienes visibles en Detalle de solicitudes.",
+		d: "Solicitudes con fecha de producción (columna P) o fecha tentativa de producción (columna K). Se muestran con las columnas y fechas que tienes visibles en la pestaña Solicitudes.",
 		dOculta: true,
 		heads: {
 			id_solicitud: "Solicitud",
@@ -73,7 +74,7 @@ const PREDEF: Record<"produccion" | "iniciativas", Predef> = {
 	},
 	iniciativas: {
 		t: "Reporte iniciativas",
-		d: "Todas las solicitudes, con las columnas y fechas que tienes visibles en Detalle de solicitudes.",
+		d: "Todas las solicitudes, con las columnas y fechas que tienes visibles en la pestaña Solicitudes.",
 		heads: {
 			id_solicitud: "Solicitud",
 			nombre_solicitud: "Nombre de la solicitud",
@@ -242,7 +243,7 @@ function conOcultasDe(
 function colsDeGuardado(g: Guardado, fechas: readonly string[]): Col[] {
 	const permitidas = colsPermitidas(fechas);
 	const propias = permitidas.filter((c) => g.cols.includes(c));
-	return propias.length
+	return colsDeTabla(propias).length
 		? propias
 		: permitidas.filter((c) => COLS_INICIO.includes(c));
 }
@@ -406,7 +407,7 @@ export function Constructor({
 							</caption>
 							<thead>
 								<tr>
-									{verCols.map((k) => (
+									{colsDeTabla(verCols).map((k) => (
 										<Encabezado
 											key={k}
 											k={k}
@@ -442,12 +443,14 @@ function Cuerpo({
 	glosario: Record<string, string>;
 }) {
 	const { abiertas, alternar } = useAbiertas();
-	if (!cols.length) return <tbody />;
+	const tabla = colsDeTabla(cols);
+	const conIcono = conTareas(cols);
+	if (!tabla.length) return <tbody />;
 	if (!filas.length)
 		return (
 			<tbody>
 				<tr>
-					<td className="vacio" colSpan={cols.length}>
+					<td className="vacio" colSpan={tabla.length}>
 						Ningún registro cumple este reporte con los filtros actuales.
 					</td>
 				</tr>
@@ -460,7 +463,7 @@ function Cuerpo({
 				return (
 					<Fragment key={r.fila}>
 						<tr>
-							{cols.map((k) => {
+							{tabla.map((k) => {
 								const v = r[k] || "";
 								if (k === "nombre_solicitud")
 									return (
@@ -468,6 +471,7 @@ function Cuerpo({
 											<NombreConTareas
 												r={r}
 												abierta={abierta}
+												conIcono={conIcono}
 												onTareas={() => alternar(r.fila)}
 											/>
 										</td>
@@ -503,8 +507,8 @@ function Cuerpo({
 								);
 							})}
 						</tr>
-						{conTareas(cols) && abierta && r.info ? (
-							<SubfilaTareas items={r.info.items} span={cols.length} />
+						{conIcono && abierta && r.info ? (
+							<SubfilaTareas items={r.info.items} span={tabla.length} />
 						) : null}
 					</Fragment>
 				);
@@ -658,7 +662,7 @@ function Rail({
 				>
 					<p className="rb-mg">Predeterminados</p>
 					{Object.entries(PREDEF).map(([key, r]) =>
-						opcion(key, r.t, "Columnas de Detalle de solicitudes", () =>
+						opcion(key, r.t, "Columnas de la pestaña Solicitudes", () =>
 							actualizar({
 								rep: key,
 								q: "",
@@ -762,7 +766,7 @@ function FormCrear({
 			<b>Crear reporte</b>
 			<span>
 				Se guardan solo tus filtros del panel ({fmt(filas)} registros), con las{" "}
-				{visibles.length} columnas visibles del Detalle de solicitudes.
+				{visibles.length} columnas visibles de la pestaña Solicitudes.
 				{fOcultas
 					? ` Las ${fOcultas === 1 ? "fecha que ocultaste no se guarda" : `${fOcultas} fechas que ocultaste no se guardan`} en el reporte.`
 					: ""}

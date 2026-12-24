@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_sesion/")({
 	}),
 	loader: ({ deps }) => obtenerDetalle({ data: { ...deps, desde: "detalle" } }),
 	head: () => ({
-		meta: [{ title: "Detalle de solicitudes | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Solicitudes | Sistematización y Herramientas" }],
 	}),
 	component: PaginaDetalle,
 });
@@ -50,7 +50,7 @@ function PaginaDetalle() {
 				const visibles = columnasVisibles(cols, fechas);
 				return {
 					modo: "detalle",
-					nombre: "Detalle de solicitudes",
+					nombre: "Solicitudes",
 					rows: await obtenerFilasExcel({
 						data: { ...filtros, desde: "detalle" },
 					}),

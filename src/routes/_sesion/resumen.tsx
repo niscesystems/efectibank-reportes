@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_sesion/resumen")({
 	loaderDeps: ({ search: { q, colf, fechaop } }) => ({ q, colf, fechaop }),
 	loader: ({ deps }) => obtenerResumen({ data: { ...deps, ord: "" } }),
 	head: () => ({
-		meta: [{ title: "Resumen ejecutivo | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Resumen | Sistematización y Herramientas" }],
 	}),
 	component: PaginaResumen,
 });
@@ -40,7 +40,7 @@ function PaginaResumen() {
 				const visibles = columnasVisibles(cols, fechas);
 				return {
 					modo: "resumen",
-					nombre: "Resumen ejecutivo",
+					nombre: "Resumen",
 					rows: await obtenerFilasExcel({
 						data: { ...filtros, desde: "resumen" },
 					}),

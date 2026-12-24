@@ -409,11 +409,19 @@ export function Marco({
 					</div>
 					<div className="rp-title">
 						<div>
-							<h1>Solicitudes – Balas de plata</h1>
+							<h1>Sistematización y Herramientas</h1>
+							{/* Sin filtros no se ve texto (a pedido del dueño, 2026-12-24): queda para
+							    lectores de pantalla y Claude en Chrome, y la línea en blanco evita que el
+							    encabezado cambie de alto al aplicar el primer filtro. */}
 							<p>
-								{n
-									? `${n} ${n === 1 ? "filtro aplicado" : "filtros aplicados"} sobre toda la hoja.`
-									: "Toda la hoja, sin filtros."}
+								{n ? (
+									`${n} ${n === 1 ? "filtro aplicado" : "filtros aplicados"} sobre toda la hoja.`
+								) : (
+									<>
+										{"\u00a0"}
+										<span className="sr-only">Toda la hoja, sin filtros.</span>
+									</>
+								)}
 							</p>
 						</div>
 						<div className="rp-dl">

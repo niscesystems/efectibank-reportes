@@ -10,9 +10,9 @@ import {
 	type FiltrosTareas,
 	fmt,
 	sigOrden,
-	TS_COLS,
 	TS_LBL,
 	TS_SEGS,
+	TS_VISIBLES,
 	TS_W,
 	tsElim,
 	tsPend,
@@ -39,18 +39,22 @@ export function Tareas({ datos, f, actualizar }: Props) {
 				: "") +
 			". Las eliminadas se ven tachadas."
 		: "La hoja Tareas no tiene tareas o no se encontró en el archivo.";
-	const cols = datos.total ? TS_COLS : [];
+	const cols = datos.total ? TS_VISIBLES : [];
 
 	return (
 		<section id="tareas-solicitudes" role="tabpanel" aria-labelledby="ts-t">
 			<div>
 				<h2 className="rp-h2" id="ts-t">
-					Tareas Solicitudes
+					Tareas
 				</h2>
 				<p className="rp-sub">
-					Todas las filas de la hoja Tareas, tengan o no registro
-					(id_solicitud_equipo), con todas sus columnas. Los filtros del panel
-					de la derecha no se aplican aquí.
+					Todas las filas de la hoja Tareas, tengan o no registro.
+				</p>
+				{/* No se ve (a pedido del dueño, 2026-12-24); queda para lectores de
+				    pantalla y Claude en Chrome. */}
+				<p className="sr-only">
+					Los filtros de solicitudes de las demás pestañas no se aplican aquí:
+					esta pestaña usa su propio panel, Filtros de tareas.
 				</p>
 			</div>
 			<div className="ts-bar">
@@ -75,7 +79,7 @@ export function Tareas({ datos, f, actualizar }: Props) {
 			<BarraH tabla={tabla} id="tw-tareas" />
 			<div className="rp-tablewrap" id="tw-tareas" ref={tabla}>
 				<table className="rp-table" id="tabla-tareas">
-					<caption className="sr-only">Tareas Solicitudes: {conteo}</caption>
+					<caption className="sr-only">Tareas: {conteo}</caption>
 					<thead>
 						<tr>
 							{cols.map((k) => (

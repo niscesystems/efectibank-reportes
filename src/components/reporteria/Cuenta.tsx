@@ -130,7 +130,7 @@ export function MarcoCuenta({
 					</div>
 					<div className="rp-title">
 						<div>
-							<h1>Solicitudes – Balas de plata</h1>
+							<h1>Sistematización y Herramientas</h1>
 							<p>{subtitulo}</p>
 						</div>
 					</div>

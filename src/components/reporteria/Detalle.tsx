@@ -5,6 +5,7 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
 	COLS,
 	type Col,
+	colsDeTabla,
 	colsPermitidas,
 	columnasVisibles,
 	esVacio,
@@ -55,7 +56,7 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 		<section id="detalle" role="tabpanel">
 			<div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
 				<div>
-					<h2 className="rp-h2">Detalle de solicitudes</h2>
+					<h2 className="rp-h2">Solicitudes</h2>
 					{/* El subtítulo y el titular no se ven (a pedido del dueño, 2026-12-24),
 					    pero quedan para lectores de pantalla y para Claude en Chrome. */}
 					<p className="sr-only">
@@ -87,12 +88,10 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
 					<table className="rp-table">
-						<caption className="sr-only">
-							Detalle de solicitudes: {conteo}
-						</caption>
+						<caption className="sr-only">Solicitudes: {conteo}</caption>
 						<thead>
 							<tr>
-								{visibles.map((k) => (
+								{colsDeTabla(visibles).map((k) => (
 									<Encabezado
 										key={k}
 										k={k}
@@ -172,11 +171,13 @@ function Cuerpo({
 	glosario: Record<string, string>;
 }) {
 	const { abiertas, alternar } = useAbiertas();
+	const tabla = colsDeTabla(cols);
+	const conIcono = conTareas(cols);
 	if (!filas.length)
 		return (
 			<tbody>
 				<tr>
-					<td className="vacio" colSpan={cols.length}>
+					<td className="vacio" colSpan={tabla.length}>
 						Ninguna solicitud cumple estos filtros. Usa “Limpiar filtros” para
 						ver todas.
 					</td>
@@ -190,19 +191,20 @@ function Cuerpo({
 				return (
 					<Fragment key={r.fila}>
 						<tr>
-							{cols.map((k) => (
+							{tabla.map((k) => (
 								<Celda
 									key={k}
 									k={k}
 									r={r}
 									abierta={abierta}
+									conIcono={conIcono}
 									onTareas={() => alternar(r.fila)}
 									glosario={glosario}
 								/>
 							))}
 						</tr>
-						{conTareas(cols) && abierta && r.info ? (
-							<SubfilaTareas items={r.info.items} span={cols.length} />
+						{conIcono && abierta && r.info ? (
+							<SubfilaTareas items={r.info.items} span={tabla.length} />
 						) : null}
 					</Fragment>
 				);
@@ -215,51 +217,27 @@ function Celda({
 	k,
 	r,
 	abierta,
+	conIcono,
 	onTareas,
 	glosario,
 }: {
 	k: Col;
 	r: FilaDetalle;
 	abierta: boolean;
+	conIcono: boolean;
 	onTareas: () => void;
 	glosario: Record<string, string>;
 }) {
-	if (k === "tareas") {
-		const info = r.info;
-		if (!info)
-			return (
-				<td>
-					<span className="rp-tar none">Sin tareas</span>
-				</td>
-			);
-		return (
-			<td>
-				<button
-					type="button"
-					className={`rp-tar ${info.pend ? "pend" : "ok"}`}
-					aria-expanded={abierta}
-					aria-label={`${abierta ? "Ocultar" : "Ver"} tareas de la solicitud ${r.id_solicitud}: ${tTxt(info)}`}
-					onClick={onTareas}
-				>
-					<span className="chev">{abierta ? "▾" : "▸"}</span>
-					<span>{tTxt(info)}</span>
-					{info.alerta ? (
-						<span
-							className="warn"
-							title="Hay una tarea con datos que no coinciden con este registro"
-						>
-							!
-						</span>
-					) : null}
-				</button>
-			</td>
-		);
-	}
 	const v = r[k] || "";
 	if (k === "nombre_solicitud")
 		return (
 			<td className="w">
-				<NombreConTareas r={r} abierta={abierta} onTareas={onTareas} />
+				<NombreConTareas
+					r={r}
+					abierta={abierta}
+					conIcono={conIcono}
+					onTareas={onTareas}
+				/>
 			</td>
 		);
 	if (k === "estado" && v)
@@ -294,23 +272,28 @@ export function useAbiertas() {
 	return { abiertas, alternar };
 }
 
-// Las tareas se despliegan desde el nombre o desde la columna Tareas: sin
-// ninguna de las dos a la vista, no hay cómo abrirlas ni cerrarlas.
+// El ícono de tareas va junto al nombre: se ve si están elegidas las dos
+// columnas, Nombre de la solicitud y Tareas. Sin él no hay cómo abrir ni cerrar
+// las tareas bajo la fila.
 export const conTareas = (cols: readonly Col[]) =>
-	cols.includes("nombre_solicitud") || cols.includes("tareas");
+	cols.includes("nombre_solicitud") && cols.includes("tareas");
 
 // Nombre de la solicitud con el ícono de sus tareas a la derecha (Detalle y
-// Constructor). Las filas sin tareas dejan el lugar vacío, así los íconos
-// quedan alineados como una columna sin serlo (a pedido del dueño, 2026-12-24).
+// Constructor), si Tareas está entre las columnas visibles (`conIcono`). Las
+// filas sin tareas dejan el lugar vacío, así los íconos quedan alineados como
+// una columna sin serlo (a pedido del dueño, 2026-12-24).
 export function NombreConTareas({
 	r,
 	abierta,
+	conIcono,
 	onTareas,
 }: {
 	r: FilaDetalle;
 	abierta: boolean;
+	conIcono: boolean;
 	onTareas: () => void;
 }) {
+	if (!conIcono) return <>{r.nombre_solicitud || ""}</>;
 	return (
 		<div className="rp-nom">
 			<span>{r.nombre_solicitud || ""}</span>
@@ -648,10 +631,18 @@ function Columnas({
 											if (e.target.checked) s.add(c);
 											else s.delete(c);
 											const next = permitidas.filter((k) => s.has(k));
-											setCols(next.length ? next : [c]);
+											// Siempre queda al menos una columna en la tabla (Tareas sola no
+											// dibuja ninguna).
+											setCols(
+												colsDeTabla(next).length
+													? next
+													: permitidas.filter((k) => s.has(k) || k === c),
+											);
 										}}
 									/>
-									<span>{lbl(c)}</span>
+									<span>
+										{c === "tareas" ? "Tareas (ícono junto al nombre)" : lbl(c)}
+									</span>
 								</label>
 							))}
 						</div>
@@ -684,7 +675,7 @@ function FechasReporte({
 			else s.delete(c);
 		}
 		const next = COLS.filter((k) => s.has(k));
-		setCols(next.length ? next : ["id_solicitud"]);
+		setCols(colsDeTabla(next).length ? next : ["id_solicitud", ...next]);
 	};
 	const ocultas = Object.entries(filtros.colf)
 		.filter(

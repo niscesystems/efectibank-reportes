@@ -24,7 +24,7 @@ export const Route = createFileRoute("/login")({
 		if (await obtenerSesion()) throw redirect({ href: deps.volver ?? "/" });
 	},
 	head: () => ({
-		meta: [{ title: "Entrar | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Entrar | Sistematización y Herramientas" }],
 	}),
 	component: Login,
 });
@@ -75,7 +75,7 @@ function Login() {
 				</div>
 				<section className="cu-l-marca" aria-labelledby="l-titulo">
 					<h1 className="cu-l-titulo" id="l-titulo">
-						Solicitudes – Balas de plata
+						Sistematización y Herramientas
 					</h1>
 					<p className="cu-l-sub">
 						El estado de cada solicitud, desde que llega a Sistemas hasta que

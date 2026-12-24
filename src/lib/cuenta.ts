@@ -24,12 +24,15 @@ export const NOMBRE_ROL: Record<Rol, string> = {
 };
 
 // Las pestañas de la reportería, en el orden del encabezado. Son también los
-// permisos "Pestañas que ve" de la pantalla Usuarios.
+// permisos "Pestañas que ve" de la pantalla Usuarios. Los nombres los cambió el
+// dueño el 2026-12-24 (en el original: Detalle de solicitudes, Resumen
+// ejecutivo, Constructor de Reportes y Tareas Solicitudes); los id y las rutas
+// no cambian, porque los usan permisos_rol y los enlaces guardados.
 export const PESTANAS = [
-	{ id: "detalle", to: "/", t: "Detalle de solicitudes" },
-	{ id: "resumen", to: "/resumen", t: "Resumen ejecutivo" },
-	{ id: "constructor", to: "/constructor", t: "Constructor de Reportes" },
-	{ id: "tareas", to: "/tareas", t: "Tareas Solicitudes" },
+	{ id: "detalle", to: "/", t: "Solicitudes" },
+	{ id: "resumen", to: "/resumen", t: "Resumen" },
+	{ id: "constructor", to: "/constructor", t: "Reportes" },
+	{ id: "tareas", to: "/tareas", t: "Tareas" },
 	{ id: "glosario", to: "/glosario", t: "Glosario" },
 ] as const;
 export type Pestana = (typeof PESTANAS)[number]["id"];

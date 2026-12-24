@@ -19,7 +19,7 @@ const QUE_PUEDE: Record<Rol, string> = {
 
 export const Route = createFileRoute("/_sesion/perfil")({
 	head: () => ({
-		meta: [{ title: "Mi perfil | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Mi perfil | Sistematización y Herramientas" }],
 	}),
 	component: Perfil,
 });

@@ -11,6 +11,31 @@ export type { FuenteLibro };
 const iso = (d: Date) =>
 	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+// El original escribe el nombre del sitio en la banda del libro del Resumen
+// (Detalle, Constructor y Tareas bajan solo la tabla). Se cambia por el actual
+// (lo renombró el dueño el 2026-12-24) al escribir la celda, sin tocar la
+// copia literal de original/.
+type Escritor = {
+	put: (sh: unknown, r: number, c: number, v: unknown, s: unknown) => void;
+};
+const escritor = bpXlsx as Escritor;
+const conNombreActual: Escritor = {
+	...escritor,
+	put: (sh, r, c, v, s) =>
+		escritor.put(
+			sh,
+			r,
+			c,
+			typeof v === "string"
+				? v.replaceAll(
+						"Solicitudes – Balas de plata",
+						"Sistematización y Herramientas",
+					)
+				: v,
+			s,
+		),
+};
+
 // Genera el .xlsx y lo descarga. Devuelve el mensaje que muestra el original.
 export function descargarLibro(
 	src: FuenteLibro,
@@ -18,7 +43,7 @@ export function descargarLibro(
 ) {
 	const { bpLibro } = crearLibros(
 		{
-			bpXlsx,
+			bpXlsx: conNombreActual,
 			bpFiltroTexto: () => ctx.filtros,
 			bpArchivo: ctx.archivo ? { nombre: ctx.archivo } : null,
 			bpFmt: fmt,

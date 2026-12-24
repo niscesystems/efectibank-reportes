@@ -13,7 +13,7 @@ export function Resumen({ datos }: { datos: DatosResumen }) {
 	return (
 		<section id="resumen" aria-labelledby="resumen-t">
 			<h2 id="resumen-t" className="sr-only">
-				Resumen ejecutivo
+				Resumen
 			</h2>
 			<div className="rp-card pad" id="estado-hoy">
 				<p className="rp-lead">

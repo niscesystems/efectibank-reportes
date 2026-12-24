@@ -13,6 +13,7 @@ import {
 	SEG_FLAGS,
 	SEGS,
 	sTxt,
+	TAREAS_VAL,
 } from "#/lib/balas";
 import type { Segmento } from "#/server/balas";
 import { useFechas } from "./Cuenta";
@@ -245,6 +246,13 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 								sel={s}
 								onAlternar={(k) => alternar(col, k)}
 							/>
+							{col === "tareas" ? (
+								<p className="rp-tn-nota">
+									Es el ícono que se ve a la derecha del nombre de la solicitud:
+									el número de pendientes, ✓ si están todas concluidas o nada si
+									no tiene tareas.
+								</p>
+							) : null}
 						</section>
 					);
 				})}
@@ -291,6 +299,28 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 }
 
 // Valores de una columna: botones que se marcan y desmarcan.
+// Las opciones de la caja Tareas llevan el ícono que va junto al nombre de la
+// solicitud (a pedido del dueño, 2026-12-24), así se ve qué filas filtra cada
+// una: "1+" en ámbar (con pendientes, sea cual sea el número), ✓ en verde
+// (todas concluidas) y un círculo vacío (sin tareas: en la tabla no hay ícono).
+function IconoTareas({ k }: { k: string }) {
+	if (k === TAREAS_VAL.pend)
+		return (
+			<span className="rp-tn pend" aria-hidden="true">
+				1+
+			</span>
+		);
+	if (k === TAREAS_VAL.ok)
+		return (
+			<span className="rp-tn ok" aria-hidden="true">
+				✓
+			</span>
+		);
+	if (k === TAREAS_VAL.sin)
+		return <span className="rp-tn-vacio" aria-hidden="true" />;
+	return null;
+}
+
 export function Lista({
 	seg,
 	nombre,
@@ -333,7 +363,10 @@ export function Lista({
 						title={`${txt(k)}: ${n} ${unidad}`}
 						onClick={() => onAlternar(k)}
 					>
-						<span className="sg-v">{txt(k)}</span>
+						<span className="sg-v">
+							{seg.col === "tareas" ? <IconoTareas k={k} /> : null}
+							{txt(k)}
+						</span>
 						<span className="sg-n">{fmt(n)}</span>
 					</button>
 				);

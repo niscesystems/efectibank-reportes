@@ -36,9 +36,9 @@ function VerDetalle({ r }: { r: EstadoGlosario }) {
 				return { ...resto, colf: { ...resto.colf, estado: [r.clave] } };
 			}}
 			className="gl-ver"
-			aria-label={`Ver los ${fmt(r.n)} registros en ${r.estado} en Detalle de solicitudes`}
+			aria-label={`Ver los ${fmt(r.n)} registros en ${r.estado} en la pestaña Solicitudes`}
 		>
-			Ver {fmt(r.n)} en Detalle
+			Ver {fmt(r.n)} en Solicitudes
 		</Link>
 	);
 }
@@ -209,7 +209,7 @@ export function Glosario({
 			<p className="gl-nota">
 				Las fases agrupan los estados en el orden de la hoja Glosario.
 				{verDetalle
-					? " “Ver en Detalle” marca ese estado en el filtro Estado y se suma a los demás filtros del panel."
+					? " “Ver en Solicitudes” marca ese estado en el filtro Estado y se suma a los demás filtros del panel."
 					: null}
 			</p>
 		</section>

@@ -26,6 +26,7 @@ import {
 	SEGS,
 	sinFechasOcultas,
 	sKey,
+	TAREAS_VAL,
 	type TareaVista,
 	TS_SEGS,
 	TS_VISTAS,
@@ -214,11 +215,7 @@ export async function datosHoja(db: Database) {
 	const ts = enlazarTareas(tars, filas);
 	for (const r of filas) {
 		const g = ts.porFila.get(r.fila);
-		r.tareas = !g
-			? "Sin tareas"
-			: g.pend
-				? "Con pendientes"
-				: "Todas concluidas";
+		r.tareas = !g ? TAREAS_VAL.sin : g.pend ? TAREAS_VAL.pend : TAREAS_VAL.ok;
 	}
 	const carga: Carga | null = ultima
 		? {

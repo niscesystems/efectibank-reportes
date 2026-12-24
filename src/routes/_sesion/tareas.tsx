@@ -11,8 +11,8 @@ import { PanelTareas, Tareas } from "#/components/reporteria/Tareas";
 import {
 	filtroTextoTareas,
 	sinFechasOcultas,
-	TS_COLS,
 	TS_LBL,
+	TS_VISIBLES,
 	tareasPorDefecto,
 	tareasSchema,
 } from "#/lib/balas";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_sesion/tareas")({
 	}),
 	loader: ({ deps }) => obtenerTareas({ data: deps }),
 	head: () => ({
-		meta: [{ title: "Tareas Solicitudes | Solicitudes – Balas de plata" }],
+		meta: [{ title: "Tareas | Sistematización y Herramientas" }],
 	}),
 	component: PaginaTareas,
 });
@@ -60,9 +60,9 @@ function PaginaTareas() {
 			actualizar={actualizar}
 			fuenteExcel={async () => ({
 				modo: "tareas",
-				nombre: "Tareas Solicitudes",
+				nombre: "Tareas",
 				rows: datos.filas,
-				cols: datos.total ? [...TS_COLS] : [],
+				cols: datos.total ? [...TS_VISIBLES] : [],
 				heads: TS_LBL,
 				filtros: filtroTextoTareas(f),
 			})}
