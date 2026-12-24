@@ -1,7 +1,7 @@
 // Pestaña "Detalle de solicitudes" (port de filtros.js de la web original):
 // titular, columnas visibles, fechas en el reporte y la tabla con sus tareas.
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
 	COLS,
 	type Col,
@@ -12,6 +12,7 @@ import {
 	fCorto,
 	filtroTexto,
 	fmt,
+	type InfoTareas,
 	lbl,
 	sigOrden,
 	type TareaVista,
@@ -170,7 +171,7 @@ function Cuerpo({
 	cols: Col[];
 	glosario: Record<string, string>;
 }) {
-	const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
+	const { abiertas, alternar } = useAbiertas();
 	if (!filas.length)
 		return (
 			<tbody>
@@ -182,13 +183,6 @@ function Cuerpo({
 				</tr>
 			</tbody>
 		);
-	const alternar = (fila: string) =>
-		setAbiertas((s) => {
-			const n = new Set(s);
-			if (n.has(fila)) n.delete(fila);
-			else n.add(fila);
-			return n;
-		});
 	return (
 		<tbody>
 			{filas.map((r) => {
@@ -207,12 +201,8 @@ function Cuerpo({
 								/>
 							))}
 						</tr>
-						{cols.includes("tareas") && abierta && r.info ? (
-							<tr className="rp-subtr">
-								<td colSpan={cols.length}>
-									<TablaTareas items={r.info.items} />
-								</td>
-							</tr>
+						{conTareas(cols) && abierta && r.info ? (
+							<SubfilaTareas items={r.info.items} span={cols.length} />
 						) : null}
 					</Fragment>
 				);
@@ -266,6 +256,12 @@ function Celda({
 		);
 	}
 	const v = r[k] || "";
+	if (k === "nombre_solicitud")
+		return (
+			<td className="w">
+				<NombreConTareas r={r} abierta={abierta} onTareas={onTareas} />
+			</td>
+		);
 	if (k === "estado" && v)
 		return (
 			<td>
@@ -282,6 +278,186 @@ function Celda({
 		<td className={k === "id_solicitud" ? "id" : WIDE.has(k) ? "w" : undefined}>
 			{v}
 		</td>
+	);
+}
+
+// Registros con sus tareas desplegadas bajo la fila (Detalle y Constructor).
+export function useAbiertas() {
+	const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
+	const alternar = (fila: string) =>
+		setAbiertas((s) => {
+			const n = new Set(s);
+			if (n.has(fila)) n.delete(fila);
+			else n.add(fila);
+			return n;
+		});
+	return { abiertas, alternar };
+}
+
+// Las tareas se despliegan desde el nombre o desde la columna Tareas: sin
+// ninguna de las dos a la vista, no hay cómo abrirlas ni cerrarlas.
+export const conTareas = (cols: readonly Col[]) =>
+	cols.includes("nombre_solicitud") || cols.includes("tareas");
+
+// Nombre de la solicitud con el ícono de sus tareas a la derecha (Detalle y
+// Constructor). Las filas sin tareas dejan el lugar vacío, así los íconos
+// quedan alineados como una columna sin serlo (a pedido del dueño, 2026-12-24).
+export function NombreConTareas({
+	r,
+	abierta,
+	onTareas,
+}: {
+	r: FilaDetalle;
+	abierta: boolean;
+	onTareas: () => void;
+}) {
+	return (
+		<div className="rp-nom">
+			<span>{r.nombre_solicitud || ""}</span>
+			<div className="rp-nom-t">
+				{r.info ? (
+					<TareasEnNombre
+						info={r.info}
+						sol={r.id_solicitud}
+						abierta={abierta}
+						onClick={onTareas}
+					/>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+export function SubfilaTareas({
+	items,
+	span,
+}: {
+	items: TareaVista[];
+	span: number;
+}) {
+	return (
+		<tr className="rp-subtr">
+			<td colSpan={span}>
+				<TablaTareas items={items} />
+			</td>
+		</tr>
+	);
+}
+
+// Tareas junto al nombre de la solicitud (a pedido del dueño, 2026-12-24, para
+// no tener que ir hasta la columna Tareas): cuántas están pendientes, o ✓ si
+// están todas concluidas. Al pasar el mouse (o llegar con el teclado)
+// muestra solo las pendientes; al hacer clic despliega todas bajo la fila, como
+// la columna Tareas. El globo es un popover nativo, para que el scroll de la
+// tabla no lo recorte.
+const MAX_GLOBO = 6;
+export function TareasEnNombre({
+	info,
+	sol,
+	abierta,
+	onClick,
+}: {
+	info: InfoTareas & { alerta: boolean };
+	sol: string;
+	abierta: boolean;
+	onClick: () => void;
+}) {
+	const id = useId();
+	const boton = useRef<HTMLButtonElement>(null);
+	const globo = useRef<HTMLDivElement>(null);
+	const pendientes = info.items.filter((t) => t.pend);
+	const ocultar = () => {
+		if (globo.current?.matches(":popover-open")) globo.current.hidePopover();
+	};
+	// Bajo el ícono, sin salirse de la ventana por la derecha.
+	const mostrar = () => {
+		const b = boton.current?.getBoundingClientRect();
+		const g = globo.current;
+		if (!b || !g || g.matches(":popover-open")) return;
+		const ancho = Math.min(340, window.innerWidth - 16);
+		g.style.top = `${b.bottom + 6}px`;
+		g.style.left = `${Math.max(8, Math.min(b.left - 12, window.innerWidth - ancho - 8))}px`;
+		g.showPopover();
+		// Al desplazarse la tabla o la página deja de estar junto al ícono.
+		window.addEventListener("scroll", ocultar, { capture: true, once: true });
+	};
+	const cuantas = info.n === 1 ? "la tarea" : `las ${info.n} tareas`;
+	return (
+		<>
+			<button
+				type="button"
+				ref={boton}
+				className={`rp-tn ${info.pend ? "pend" : "ok"}${info.alerta ? " alerta" : ""}`}
+				aria-expanded={abierta}
+				aria-describedby={id}
+				aria-label={`${abierta ? "Ocultar" : "Ver"} tareas de la solicitud ${sol}: ${tTxt(info)}${info.alerta ? ". Hay una tarea con datos que no coinciden con este registro" : ""}`}
+				onClick={() => {
+					ocultar();
+					onClick();
+				}}
+				onPointerEnter={(e) => {
+					if (e.pointerType === "mouse") mostrar();
+				}}
+				onPointerLeave={ocultar}
+				onFocus={(e) => {
+					if (e.currentTarget.matches(":focus-visible")) mostrar();
+				}}
+				onBlur={ocultar}
+				onKeyDown={(e) => {
+					if (e.key === "Escape") ocultar();
+				}}
+			>
+				{info.pend || "✓"}
+			</button>
+			<div
+				id={id}
+				ref={globo}
+				popover="manual"
+				className="gl-pop rp-tn-pop"
+				role="tooltip"
+			>
+				{pendientes.length ? (
+					<>
+						<b>
+							{pendientes.length === 1
+								? "1 tarea pendiente"
+								: `${pendientes.length} tareas pendientes`}
+						</b>
+						<ul>
+							{pendientes.slice(0, MAX_GLOBO).map((t) => (
+								<li key={t.id_tarea}>
+									{t.tarea || "Sin nombre"}
+									<small>
+										Fin {t.fecha_fin_tarea || "sin fecha"} ·{" "}
+										{t.Responsable || "sin responsable"}
+									</small>
+								</li>
+							))}
+						</ul>
+						{pendientes.length > MAX_GLOBO ? (
+							<p className="pista">Y {pendientes.length - MAX_GLOBO} más.</p>
+						) : null}
+					</>
+				) : (
+					<>
+						<b>Sin tareas pendientes</b>
+						<p>
+							{info.n === 1
+								? "1 tarea concluida."
+								: `${info.n} tareas concluidas.`}
+						</p>
+					</>
+				)}
+				{info.alerta ? (
+					<p className="aviso">
+						Hay una tarea con datos que no coinciden con este registro.
+					</p>
+				) : null}
+				<p className="pista">
+					Clic para {abierta ? "ocultar" : "ver"} {cuantas} debajo.
+				</p>
+			</div>
+		</>
 	);
 }
 
@@ -518,6 +694,9 @@ function FechasReporte({
 				!vis.has(c),
 		)
 		.map(([c]) => fCorto(c));
+	const hitos = fechas.filter((c) =>
+		["fecha_tentativa_producción", "fecha_produccion"].includes(c),
+	);
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: mismo marcado que la web original (un fieldset cambia el diseño)
 		<div
@@ -551,18 +730,19 @@ function FechasReporte({
 				<span className="k2">Atajos:</span>
 				{(
 					[
-						[
-							"Hitos clave",
-							fechas.filter((c) =>
-								["fecha_tentativa_producción", "fecha_produccion"].includes(c),
-							),
-						],
+						["Hitos clave", hitos],
 						["Ciclo completo", fechas],
 						["Ninguna", []],
 					] as [string, readonly string[]][]
 				)
-					// Un atajo que se queda sin fechas permitidas no se ofrece.
-					.filter(([t, cs]) => t === "Ninguna" || cs.length)
+					// Un atajo que se queda sin fechas permitidas no se ofrece, ni
+					// "Hitos clave" si su rol solo ve esas (sería "Ciclo completo").
+					.filter(
+						([t, cs]) =>
+							t === "Ninguna" ||
+							(cs.length &&
+								!(t === "Hitos clave" && cs.length === fechas.length)),
+					)
 					.map(([t, cs]) => {
 						const sel = cs.length === onF.length && cs.every((k) => vis.has(k));
 						return (

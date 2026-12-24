@@ -3,6 +3,7 @@
 // número de solicitud en una tabla, y se cierra con ✕, Escape o Atrás.
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import {
 	EST_COLOR,
@@ -11,7 +12,7 @@ import {
 	type TareaVista,
 } from "#/lib/balas";
 import { type Ficha as DatosFicha, obtenerFicha } from "#/server/balas";
-import { useFechas } from "./Cuenta";
+import { useFechas, usePuedeVer } from "./Cuenta";
 
 const ETIQUETA: Record<(typeof FICHA_COMUNES)[number], string> = {
 	nombre_solicitud: "Nombre",
@@ -57,23 +58,43 @@ export function EnlaceSol({ sol }: { sol: string }) {
 // al cargar otro archivo, para volver a pedirla.
 export function FichaAbierta({ version }: { version: string }) {
 	const { sol } = useSearch({ strict: false }) as { sol?: string };
+	// La ficha sale de los datos de Detalle, Constructor y Tareas: sin ninguna
+	// de esas pestañas no se pide (el servidor tampoco la daría).
+	const puede = usePuedeVer(["detalle", "constructor", "tareas"]);
+	// Con useServerFn, una sesión vencida lleva al login.
+	const pedir = useServerFn(obtenerFicha);
 	const [estado, setEstado] = useState<{
 		sol: string;
 		ficha?: DatosFicha;
-		error?: boolean;
+		error?: string;
 	} | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: "version" no se lee; al cambiar (otro archivo cargado) vuelve a pedir la ficha.
 	useEffect(() => {
 		if (!sol) return setEstado(null);
+		if (!puede)
+			return setEstado({
+				sol,
+				error: "Tu rol no tiene acceso a la ficha de las solicitudes.",
+			});
 		let vigente = true;
 		setEstado((e) => (e?.sol === sol && e.ficha ? e : { sol }));
-		obtenerFicha({ data: sol })
-			.then((ficha) => vigente && setEstado({ sol, ficha }))
-			.catch(() => vigente && setEstado({ sol, error: true }));
+		pedir({ data: sol })
+			.then((ficha) => {
+				if (vigente && ficha) setEstado({ sol, ficha });
+			})
+			.catch(
+				() =>
+					vigente &&
+					setEstado({
+						sol,
+						error:
+							"No se pudo cargar la ficha. Ciérrala y vuelve a intentarlo.",
+					}),
+			);
 		return () => {
 			vigente = false;
 		};
-	}, [sol, version]);
+	}, [sol, version, puede, pedir]);
 	if (!sol || !estado) return null;
 	return <Ficha sol={sol} ficha={estado.ficha} error={estado.error} />;
 }
@@ -85,7 +106,7 @@ function Ficha({
 }: {
 	sol: string;
 	ficha?: DatosFicha;
-	error?: boolean;
+	error?: string;
 }) {
 	const navigate = useNavigate();
 	// Fechas que permite su rol: las otras llegan vacías y no se muestran.
@@ -161,7 +182,7 @@ function Ficha({
 				<div className="fx-cuerpo">
 					{error ? (
 						<p className="fx-lead" role="alert">
-							No se pudo cargar la ficha. Ciérrala y vuelve a intentarlo.
+							{error}
 						</p>
 					) : !ficha ? (
 						<p className="fx-lead" aria-live="polite">

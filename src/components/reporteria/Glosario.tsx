@@ -56,6 +56,8 @@ export function Glosario({
 }) {
 	const [texto, setTexto] = useState(gq);
 	const [resaltado, setResaltado] = useState(gsel ?? "");
+	// "Ver en Detalle" no aparece si su rol no tiene esa pestaña.
+	const verDetalle = usePuedeVer("detalle");
 	const zona = useRef<HTMLDivElement>(null);
 
 	// Al llegar con gsel (desde el (i) de Detalle): se resalta, se lleva a la
@@ -205,9 +207,10 @@ export function Glosario({
 				) : null}
 			</div>
 			<p className="gl-nota">
-				Las fases agrupan los estados en el orden de la hoja Glosario. “Ver en
-				Detalle” marca ese estado en el filtro Estado y se suma a los demás
-				filtros del panel.
+				Las fases agrupan los estados en el orden de la hoja Glosario.
+				{verDetalle
+					? " “Ver en Detalle” marca ese estado en el filtro Estado y se suma a los demás filtros del panel."
+					: null}
 			</p>
 		</section>
 	);

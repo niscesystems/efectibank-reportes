@@ -41,7 +41,9 @@ function PaginaResumen() {
 				return {
 					modo: "resumen",
 					nombre: "Resumen ejecutivo",
-					rows: await obtenerFilasExcel({ data: filtros }),
+					rows: await obtenerFilasExcel({
+						data: { ...filtros, desde: "resumen" },
+					}),
 					cols: visibles,
 					heads: Object.fromEntries(visibles.map((k) => [k, lbl(k)])),
 				};

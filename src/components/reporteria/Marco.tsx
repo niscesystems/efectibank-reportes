@@ -127,6 +127,8 @@ function useCargarArchivo() {
 				};
 				setMsg({ t: `Comparando “${file.name}” con lo que ya está cargado…` });
 				const comparacion = await comparar({ data: archivo });
+				// Sin respuesta: la sesión venció y ya va al login.
+				if (!comparacion) return;
 				setMsg(null);
 				setRevision({
 					archivo,
@@ -157,6 +159,8 @@ function useCargarArchivo() {
 				version: revision.comparacion.version,
 			},
 		});
+		// Sin respuesta: la sesión venció y ya va al login.
+		if (!c) return;
 		await router.invalidate();
 		setRevision(null);
 		setMsg({

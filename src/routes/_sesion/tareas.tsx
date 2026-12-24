@@ -5,10 +5,12 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
+import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
 import { PanelTareas, Tareas } from "#/components/reporteria/Tareas";
 import {
 	filtroTextoTareas,
+	sinFechasOcultas,
 	TS_COLS,
 	TS_LBL,
 	tareasPorDefecto,
@@ -47,12 +49,14 @@ function PaginaTareas() {
 		Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar<BusquedaTareas>();
+	// Como en las demás pestañas: sin filtros sobre fechas que su rol no ve.
+	const fechas = useFechas();
 	const f = { tv, tq, tf, tfa, tfb, tsin, tord };
 	return (
 		<Marco
 			pestana="tareas"
 			datos={datos}
-			filtros={{ q, colf, fechaop, ord }}
+			filtros={sinFechasOcultas({ q, colf, fechaop, ord }, fechas)}
 			actualizar={actualizar}
 			fuenteExcel={async () => ({
 				modo: "tareas",

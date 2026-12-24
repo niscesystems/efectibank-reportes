@@ -5,9 +5,15 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
+import { useFechas } from "#/components/reporteria/Cuenta";
 import { Glosario } from "#/components/reporteria/Glosario";
 import { Marco } from "#/components/reporteria/Marco";
-import { tareasPorDefecto, tareasSchema, textoUrl } from "#/lib/balas";
+import {
+	sinFechasOcultas,
+	tareasPorDefecto,
+	tareasSchema,
+	textoUrl,
+} from "#/lib/balas";
 import { obtenerGlosario } from "#/server/balas";
 
 // Además de los filtros comunes (para conservarlos al cambiar de pestaña), la
@@ -37,11 +43,13 @@ function PaginaGlosario() {
 	const { q, colf, fechaop, ord, gq, gsel } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar<BusquedaGlosario>();
+	// Como en las demás pestañas: sin filtros sobre fechas que su rol no ve.
+	const fechas = useFechas();
 	return (
 		<Marco
 			pestana="glosario"
 			datos={datos}
-			filtros={{ q, colf, fechaop, ord }}
+			filtros={sinFechasOcultas({ q, colf, fechaop, ord }, fechas)}
 			actualizar={actualizar}
 			sinPanel
 		>

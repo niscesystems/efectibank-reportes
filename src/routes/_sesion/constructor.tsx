@@ -24,7 +24,8 @@ export const Route = createFileRoute("/_sesion/constructor")({
 		fechaop,
 		ord,
 	}),
-	loader: ({ deps }) => obtenerDetalle({ data: deps }),
+	loader: ({ deps }) =>
+		obtenerDetalle({ data: { ...deps, desde: "constructor" } }),
 	head: () => ({
 		meta: [{ title: "Constructor de Reportes | Solicitudes – Balas de plata" }],
 	}),
@@ -55,7 +56,9 @@ function PaginaConstructor() {
 				return {
 					modo: "detalle",
 					nombre: reporte.t,
-					rows: await obtenerFilasExcel({ data: filtros }),
+					rows: await obtenerFilasExcel({
+						data: { ...filtros, desde: "constructor" },
+					}),
 					cols: verCols,
 					heads: Object.fromEntries(verCols.map((k) => [k, titulo(k)])),
 				};

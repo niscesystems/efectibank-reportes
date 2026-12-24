@@ -309,11 +309,18 @@ function porEstado(vista: Fila[]) {
 		.sort((a, b) => b.n - a.n);
 }
 
+// Detalle y Constructor piden las mismas filas, pero cada uno dice desde qué
+// pestaña las pide y el servidor comprueba esa: si su rol no la tiene, redirige
+// a la primera que sí (aunque tenga la otra).
+const detalleSchema = filtrosSchema.extend({
+	desde: z.enum(["detalle", "constructor"]),
+});
+
 export const obtenerDetalle = createServerFn({ method: "GET" })
-	.validator(filtrosSchema)
+	.validator(detalleSchema)
 	.handler(
-		async ({ data: pedido }): Promise<Detalle> =>
-			conSesion({ pestana: ["detalle", "constructor"] }, async (db, yo) => {
+		async ({ data: { desde, ...pedido } }): Promise<Detalle> =>
+			conSesion({ pestana: desde }, async (db, yo) => {
 				const [hoja, glo] = await Promise.all([
 					datosHoja(db),
 					db
@@ -349,19 +356,36 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 			}),
 	);
 
+// Campos que lee el libro del Resumen (bpLibroResumen en exportar.js): desde
+// Resumen no se manda nada más, así un rol que solo ve Resumen no recibe
+// comentarios, resúmenes ni las demás columnas de Detalle.
+const CAMPOS_RESUMEN = [
+	"id_solicitud",
+	"dirigido",
+	"estado",
+	"usuario",
+	"nombre_solicitud",
+	"fecha_produccion",
+] as const satisfies readonly Col[];
+
+const excelSchema = filtrosSchema.extend({
+	desde: z.enum(["detalle", "resumen", "constructor"]),
+});
+
 // Todas las filas de la vista (no solo las 300 de la tabla), para Descargar Excel.
 export const obtenerFilasExcel = createServerFn({ method: "GET" })
-	.validator(filtrosSchema)
+	.validator(excelSchema)
 	.handler(
-		async ({ data: pedido }): Promise<Fila[]> =>
-			conSesion(
-				{ pestana: ["detalle", "resumen", "constructor"] },
-				async (db, yo) => {
-					const hoja = await datosHoja(db);
-					const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
-					return ordenar(filtrar(filas, f), f.ord);
-				},
-			),
+		async ({ data: { desde, ...pedido } }): Promise<Record<string, string>[]> =>
+			conSesion({ pestana: desde }, async (db, yo) => {
+				const hoja = await datosHoja(db);
+				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
+				const vista = ordenar(filtrar(filas, f), f.ord);
+				if (desde !== "resumen") return vista;
+				return vista.map((r) =>
+					Object.fromEntries(CAMPOS_RESUMEN.map((c) => [c, r[c]])),
+				);
+			}),
 	);
 
 // --- Ficha de una solicitud (lo único que no está en la web original) ------------

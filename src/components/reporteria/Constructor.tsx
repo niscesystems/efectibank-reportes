@@ -4,7 +4,7 @@
 // el original. El armado de consultas Y/O/Y NO del original está oculto allí,
 // así que no se porta.
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
 	COLS,
@@ -18,13 +18,20 @@ import {
 	fmt,
 	lbl,
 	sigOrden,
+	sinFechasOcultas,
 	WIDE,
 } from "#/lib/balas";
 import { type Detalle, type FilaDetalle, LIMITE } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
 import { useFechas } from "./Cuenta";
-import { Encabezado } from "./Detalle";
+import {
+	conTareas,
+	Encabezado,
+	NombreConTareas,
+	SubfilaTareas,
+	useAbiertas,
+} from "./Detalle";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
 
@@ -33,6 +40,9 @@ import { EnlaceSol } from "./Ficha";
 type Predef = {
 	t: string;
 	d: string;
+	// La descripción no se ve; queda para lectores de pantalla y Claude en Chrome
+	// (Reportes Producción, a pedido del dueño, 2026-12-24).
+	dOculta?: boolean;
 	heads: Partial<Record<Col, string>>;
 	colf?: Filtros["colf"];
 };
@@ -41,6 +51,7 @@ const PREDEF: Record<"produccion" | "iniciativas", Predef> = {
 	produccion: {
 		t: "Reportes Producción",
 		d: "Solicitudes con fecha de producción (columna P) o fecha tentativa de producción (columna K). Se muestran con las columnas y fechas que tienes visibles en Detalle de solicitudes.",
+		dOculta: true,
 		heads: {
 			id_solicitud: "Solicitud",
 			nombre_solicitud: "Nombre de la solicitud",
@@ -138,7 +149,13 @@ export function useGuardados() {
 // --- Reporte en pantalla ------------------------------------------------------------
 
 type Reporte =
-	| { tipo: "predef"; key: keyof typeof PREDEF; t: string; d: string }
+	| {
+			tipo: "predef";
+			key: keyof typeof PREDEF;
+			t: string;
+			d: string;
+			dOculta?: boolean;
+	  }
 	| { tipo: "guardado"; key: string; t: string; d: string; row: Guardado }
 	| { tipo: "falta"; key: string; t: string; d: string };
 
@@ -190,6 +207,46 @@ const mismoFiltro = (a: FiltrosGuardados, b: FiltrosGuardados) =>
 	JSON.stringify([a.q, a.colf, a.fechaop, a.ord]) ===
 	JSON.stringify([b.q, b.colf, b.fechaop, b.ord]);
 
+// Condiciones (y orden) de un reporte guardado sobre fechas que este rol no ve:
+// no se aplican aquí, pero son del reporte (otro rol que use este navegador sí
+// las tiene).
+const fechaOculta = (fechas: readonly string[]) => (c: string) =>
+	c.startsWith("fecha") && !fechas.includes(c);
+const tieneOcultas = (g: Guardado, fechas: readonly string[]) =>
+	Object.keys(g.filtros.colf).some(fechaOculta(fechas)) ||
+	fechaOculta(fechas)(g.filtros.ord.replace(/^-/, ""));
+
+// Al guardar sobre un reporte (o copiarlo), los filtros nuevos conservan esas
+// condiciones: quien guarda no las ve ni las puede cambiar.
+function conOcultasDe(
+	nuevos: FiltrosGuardados,
+	antes: FiltrosGuardados,
+	fechas: readonly string[],
+): FiltrosGuardados {
+	const oculta = fechaOculta(fechas);
+	return {
+		...nuevos,
+		colf: {
+			...nuevos.colf,
+			...Object.fromEntries(
+				Object.entries(antes.colf).filter(([c]) => oculta(c)),
+			),
+		},
+		ord: nuevos.ord || (oculta(antes.ord.replace(/^-/, "")) ? antes.ord : ""),
+	};
+}
+
+// Columnas con que se ve un reporte guardado: las suyas en el orden de Detalle
+// (ORDEN_COLS, sin las fechas que su rol no tiene: el orden nunca lo eligió
+// quien lo guardó). Si no le queda ninguna, las de inicio.
+function colsDeGuardado(g: Guardado, fechas: readonly string[]): Col[] {
+	const permitidas = colsPermitidas(fechas);
+	const propias = permitidas.filter((c) => g.cols.includes(c));
+	return propias.length
+		? propias
+		: permitidas.filter((c) => COLS_INICIO.includes(c));
+}
+
 type Props = {
 	datos: Detalle;
 	filtros: Filtros;
@@ -211,14 +268,9 @@ export function verReporte(
 ) {
 	const reporte = reporteDe(rep, lista);
 	const visibles = columnasVisibles(cols, fechas);
-	// Un reporte guardado conserva sus columnas, pero se ve en el orden de
-	// Detalle (ORDEN_COLS, sin las fechas que su rol no tiene): el orden nunca
-	// lo eligió quien lo guardó.
-	const enOrden = (cs: readonly string[]) =>
-		colsPermitidas(fechas).filter((c) => cs.includes(c));
 	const verCols: Col[] =
 		reporte.tipo === "guardado"
-			? enOrden(reporte.row.cols.length ? reporte.row.cols : COLS_INICIO)
+			? colsDeGuardado(reporte.row, fechas)
 			: reporte.tipo === "falta"
 				? []
 				: visibles;
@@ -259,14 +311,22 @@ export function Constructor({
 			"."
 		: "";
 
-	// Guarda un reporte nuevo con los filtros de arriba y lo abre.
-	const guardarNuevo = (nombre: string, colsNuevo: string[], base: string) => {
+	// Guarda un reporte nuevo con los filtros de arriba y lo abre. `de`: los
+	// filtros del reporte que se copia, para conservar sus condiciones sobre
+	// fechas que este rol no ve.
+	const guardarNuevo = (
+		nombre: string,
+		colsNuevo: string[],
+		base: string,
+		de?: FiltrosGuardados,
+	) => {
 		const id = `r${Date.now().toString(36)}`;
+		const actuales = filtrosActuales(filtros);
 		const row: Guardado = {
 			id,
 			nombre: nombre.slice(0, 80),
 			cols: colsNuevo,
-			filtros: filtrosActuales(filtros),
+			filtros: de ? conOcultasDe(actuales, de, fechas) : actuales,
 			base,
 			creado: new Date().toISOString(),
 		};
@@ -311,7 +371,14 @@ export function Constructor({
 								escribir((l) =>
 									l.map((x) =>
 										x.id === g.id
-											? { ...x, filtros: filtrosActuales(filtros) }
+											? {
+													...x,
+													filtros: conOcultasDe(
+														filtrosActuales(filtros),
+														x.filtros,
+														fechas,
+													),
+												}
 											: x,
 									),
 								);
@@ -327,7 +394,7 @@ export function Constructor({
 							}
 						}}
 						guardarComoNuevo={(g) =>
-							guardarNuevo(nombreSugerido(g.nombre), g.cols, g.base)
+							guardarNuevo(nombreSugerido(g.nombre), g.cols, g.base, g.filtros)
 						}
 					/>
 					<p className="rp-cnt">{conteo}</p>
@@ -374,6 +441,7 @@ function Cuerpo({
 	cols: Col[];
 	glosario: Record<string, string>;
 }) {
+	const { abiertas, alternar } = useAbiertas();
 	if (!cols.length) return <tbody />;
 	if (!filas.length)
 		return (
@@ -387,35 +455,60 @@ function Cuerpo({
 		);
 	return (
 		<tbody>
-			{filas.map((r) => (
-				<tr key={r.fila}>
-					{cols.map((k) => {
-						const v = r[k] || "";
-						if (k === "estado" && v)
-							return (
-								<td key={k}>
-									<EstadoConInfo estado={v} descripcion={glosario[v.trim()]} />
-								</td>
-							);
-						if (k === "id_solicitud" && !esVacio(v))
-							return (
-								<td key={k} className="id">
-									<EnlaceSol sol={v.trim()} />
-								</td>
-							);
-						return (
-							<td
-								key={k}
-								className={
-									k === "id_solicitud" ? "id" : WIDE.has(k) ? "w" : undefined
-								}
-							>
-								{v}
-							</td>
-						);
-					})}
-				</tr>
-			))}
+			{filas.map((r) => {
+				const abierta = abiertas.has(r.fila);
+				return (
+					<Fragment key={r.fila}>
+						<tr>
+							{cols.map((k) => {
+								const v = r[k] || "";
+								if (k === "nombre_solicitud")
+									return (
+										<td key={k} className="w">
+											<NombreConTareas
+												r={r}
+												abierta={abierta}
+												onTareas={() => alternar(r.fila)}
+											/>
+										</td>
+									);
+								if (k === "estado" && v)
+									return (
+										<td key={k}>
+											<EstadoConInfo
+												estado={v}
+												descripcion={glosario[v.trim()]}
+											/>
+										</td>
+									);
+								if (k === "id_solicitud" && !esVacio(v))
+									return (
+										<td key={k} className="id">
+											<EnlaceSol sol={v.trim()} />
+										</td>
+									);
+								return (
+									<td
+										key={k}
+										className={
+											k === "id_solicitud"
+												? "id"
+												: WIDE.has(k)
+													? "w"
+													: undefined
+										}
+									>
+										{v}
+									</td>
+								);
+							})}
+						</tr>
+						{conTareas(cols) && abierta && r.info ? (
+							<SubfilaTareas items={r.info.items} span={cols.length} />
+						) : null}
+					</Fragment>
+				);
+			})}
 		</tbody>
 	);
 }
@@ -439,6 +532,7 @@ function Rail({
 }) {
 	const [menu, setMenu] = useState(false);
 	const [creando, setCreando] = useState(false);
+	const fechas = useFechas();
 	const rail = useRef<HTMLElement>(null);
 	const boton = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -587,7 +681,7 @@ function Rail({
 							opcion(
 								`g:${g.id}`,
 								g.nombre,
-								`${g.cols.length} columnas · ${fechaCorta(g.creado)}`,
+								`${colsDeGuardado(g, fechas).length} columnas · ${fechaCorta(g.creado)}`,
 								() => actualizar({ rep: `g:${g.id}`, ...g.filtros }),
 							),
 						)
@@ -728,12 +822,26 @@ function Cabecera({
 	guardarComoNuevo: (g: Guardado) => void;
 }) {
 	const [borrar, setBorrar] = useState("");
+	const fechas = useFechas();
 	const partes = filtroTexto(filtros);
 	const filtrosTxt = partes.length
 		? partes.join("; ")
 		: "sin filtros (todas las filas)";
 	const g = reporte.tipo === "guardado" ? reporte.row : null;
-	const igual = g ? mismoFiltro(g.filtros, filtrosActuales(filtros)) : true;
+	// Se compara sin las condiciones sobre fechas que su rol no ve: tampoco se
+	// aplican a los filtros de arriba.
+	const igual = g
+		? mismoFiltro(sinFechasOcultas(g.filtros, fechas), filtrosActuales(filtros))
+		: true;
+	const ocultas = g ? tieneOcultas(g, fechas) : false;
+	// Descripción oculta y nada más que mostrar: sin la caja, que dejaría un
+	// espacio en blanco sobre la tabla.
+	if (reporte.tipo === "predef" && reporte.dOculta)
+		return (
+			<p className="sr-only" id="reporte-cabecera">
+				{reporte.d}
+			</p>
+		);
 	return (
 		<div className="rb-cab" id="reporte-cabecera">
 			<div className="rb-cab-tx">
@@ -794,6 +902,12 @@ function Cabecera({
 									<span>Nuevos filtros: {filtrosTxt}.</span>
 								</>
 							)}
+							{ocultas ? (
+								<span>
+									Este reporte también filtra u ordena por fechas que tu rol no
+									ve: aquí no se aplican, y se conservan si guardas.
+								</span>
+							) : null}
 						</div>
 						<div className="rb-quick-acts">
 							{igual ? null : (

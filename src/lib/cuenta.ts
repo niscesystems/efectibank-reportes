@@ -55,14 +55,29 @@ export function permisosDe(
 	};
 }
 
-export const permisosSchema = z.object({
-	pestanas: z
-		.array(z.enum(IDS_PESTANA))
-		.min(1, "El lector tiene que ver al menos una pestaña."),
-	// Puede quedar vacía: entonces no ve "Fechas en el reporte".
-	fechas: z.array(z.enum(FECHAS_PERMISO)),
+// Las fechas pueden quedar en cero: entonces no ve "Fechas en el reporte".
+export type Permisos = { pestanas: Pestana[]; fechas: Col[] };
+
+export const MIN_PESTANAS = "El lector tiene que ver al menos una pestaña.";
+
+// Lo que se puede cambiar del lector: sus pestañas y "fecha:<columna>".
+const IDS_PERMISO = [...IDS_PESTANA, ...FECHAS_PERMISO.map(permisoFecha)] as [
+	string,
+	...string[],
+];
+
+// Cambios de "Permisos por rol": solo los permisos que se tocaron (una casilla,
+// o las fechas con Todas · Ninguna), para no pisar lo que otro administrador
+// cambió mientras tanto.
+export const cambiosPermisosSchema = z.object({
+	cambios: z
+		.array(z.object({ permiso: z.enum(IDS_PERMISO), permitido: z.boolean() }))
+		.min(1)
+		.max(IDS_PERMISO.length),
 });
-export type Permisos = z.infer<typeof permisosSchema>;
+export type CambioPermiso = z.infer<
+	typeof cambiosPermisosSchema
+>["cambios"][number];
 
 export type Usuario = {
 	id: string;

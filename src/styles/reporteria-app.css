@@ -184,11 +184,13 @@ body {
 	font-size: 12px;
 	color: var(--label);
 }
-/* Recorrido de fechas: un punto por hito, lleno si tiene fecha. */
+/* Recorrido de fechas: un punto por hito, lleno si tiene fecha. Una columna
+   por hito que se muestra (son menos si el rol no ve todas las fechas). */
 .rp .fx-hitos {
 	list-style: none;
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
 	margin: 0 0 8px;
 	padding: 0;
 }
@@ -637,6 +639,92 @@ body {
 	font-size: 12.5px;
 	line-height: 1.5;
 	color: #3d5568;
+}
+
+/* Tareas al final del nombre de la solicitud: pendientes (ámbar, con su
+   número) o ✓ si están todas concluidas (verde), con los colores de la
+   etiqueta de la columna Tareas del original; anillo rojo si una tarea no
+   coincide con el registro. El globo (al pasar el mouse) usa el de la (i). */
+.rp .rp-tn {
+	display: inline-grid;
+	place-items: center;
+	min-width: 18px;
+	height: 18px;
+	margin-left: 6px;
+	padding: 0 5px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	background: none;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: 1px;
+	cursor: pointer;
+}
+.rp .rp-tn.pend {
+	background: #fdf1d6;
+	color: #8a5a00;
+	border-color: #f6d27a;
+}
+.rp .rp-tn.ok {
+	background: #e3f5ec;
+	color: #0b6b46;
+	border-color: #a8dcc2;
+}
+.rp .rp-tn.alerta {
+	box-shadow: 0 0 0 2px #fbd5d1;
+}
+.rp .rp-tn:hover,
+.rp .rp-tn[aria-expanded="true"] {
+	border-color: var(--navy);
+}
+/* El nombre a la izquierda y el ícono contra el borde derecho de la columna,
+   centrado en la altura del nombre (también si ocupa varias líneas; para
+   dejarlo en la primera línea: align-items: flex-start). */
+.rp .rp-nom {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.rp .rp-nom-t {
+	flex: 0 0 26px;
+	display: flex;
+	justify-content: center;
+}
+.rp .rp-nom-t .rp-tn {
+	margin-left: 0;
+}
+.rp .rp-tn-pop {
+	width: min(340px, calc(100vw - 16px));
+	pointer-events: none;
+}
+.rp .rp-tn-pop ul {
+	list-style: none;
+	margin: 6px 0;
+	padding: 0;
+	display: grid;
+	gap: 6px;
+}
+.rp .rp-tn-pop li {
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+.rp .rp-tn-pop li small {
+	display: block;
+	color: var(--muted);
+	font-size: 11.5px;
+}
+.rp .rp-tn-pop .aviso {
+	margin: 4px 0;
+	font-size: 12px;
+	color: #b42318;
+}
+.rp .rp-tn-pop .pista {
+	margin: 0;
+	font-size: 11.5px;
+	color: var(--muted);
 }
 @media print {
 	.rp .gl-i {
@@ -1220,6 +1308,12 @@ body {
 }
 .rp .cu-matriz thead th:first-child {
 	font-weight: 600;
+}
+/* Solo el encabezado queda fijo al desplazarse: los títulos de grupo y de fila
+   son th del cuerpo y heredarían el sticky de .rp-table th, tapando el
+   encabezado y unos a otros. */
+.rp .cu-matriz tbody th {
+	position: static;
 }
 .rp .cu-matriz thead small {
 	display: block;

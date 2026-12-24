@@ -13,7 +13,8 @@ import { cambiarContrasena } from "#/server/sesion";
 const QUE_PUEDE: Record<Rol, string> = {
 	root: "puede todo y gestiona a todos los usuarios",
 	admin: "ve todo, carga el Excel y gestiona usuarios",
-	lector: "ve las pestañas, la ficha y descarga Excel",
+	lector:
+		"ve las pestañas y fechas que le deja un administrador, la ficha y descarga Excel",
 };
 
 export const Route = createFileRoute("/_sesion/perfil")({

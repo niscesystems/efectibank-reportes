@@ -115,9 +115,14 @@ export const VISTAS: { t: string; c: Col[] | null }[] = [
 ];
 
 // No se muestran salvo que se elijan en "Columnas visibles" (o "Todas las
-// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja. Si se
-// eligen, van al final.
-export const OCULTAS_POR_DEFECTO: readonly Col[] = ["id_solicitud_equipo"];
+// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja (si se
+// elige, va al final), y las tareas ya se ven junto al nombre de la solicitud
+// (si se elige la columna, va en su lugar de PRIMERAS). Las dos, a pedido del
+// dueño (2026-12-24).
+export const OCULTAS_POR_DEFECTO: readonly Col[] = [
+	"id_solicitud_equipo",
+	"tareas",
+];
 
 // Orden en que se muestran las columnas en Detalle y Constructor (y en su
 // Excel): primero estas, después las demás en el orden de la hoja y al final
@@ -143,7 +148,7 @@ export const ORDEN_COLS: Col[] = [
 	...COLS.filter(
 		(c) => !PRIMERAS.includes(c) && !OCULTAS_POR_DEFECTO.includes(c),
 	),
-	...OCULTAS_POR_DEFECTO,
+	...OCULTAS_POR_DEFECTO.filter((c) => !PRIMERAS.includes(c)),
 ];
 
 // Las columnas que puede ver alguien con esas fechas permitidas (permiso
@@ -250,9 +255,19 @@ export type Colf = Record<string, Cond>;
 export const textoUrl = <T extends z.ZodType>(t: T) =>
 	z.preprocess((v) => (typeof v === "number" ? String(v) : v), t);
 
+// Solo columnas de la hoja: otra clave (constructor, toString…) leería una
+// propiedad del objeto de la fila y no un valor, y rompería el filtro.
+const esCol = (c: string): c is Col => (COLS as readonly string[]).includes(c);
+
 export const filtrosSchema = z.object({
 	q: textoUrl(z.string()).default("").catch(""),
-	colf: z.record(z.string(), condSchema).default({}).catch({}),
+	colf: z
+		.record(z.string(), condSchema)
+		.transform((r) =>
+			Object.fromEntries(Object.entries(r).filter(([c]) => esCol(c))),
+		)
+		.default({})
+		.catch({}),
 	fechaop: z.enum(["o", "y"]).default("o").catch("o"),
 	ord: z.string().default("").catch(""),
 });

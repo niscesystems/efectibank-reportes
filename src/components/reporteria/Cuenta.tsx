@@ -14,9 +14,12 @@ import { sinDefectos } from "./Marco";
 const sesionApi = getRouteApi("/_sesion");
 
 // Si el usuario puede abrir esa pestaña (para no mostrar enlaces a las que no).
-export function usePuedeVer(pestana: Pestana) {
+// Si su rol puede abrir esa pestaña (o alguna de esas).
+export function usePuedeVer(pestana: Pestana | readonly Pestana[]) {
 	const { usuario } = sesionApi.useLoaderData();
-	return usuario.pestanas.includes(pestana);
+	const piden: readonly Pestana[] =
+		typeof pestana === "string" ? [pestana] : pestana;
+	return piden.some((p) => usuario.pestanas.includes(p));
 }
 
 // Las columnas de fecha que puede ver (permiso "Fechas en el reporte"). El

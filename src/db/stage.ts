@@ -57,8 +57,13 @@ try {
 	url = /^DatabaseUrl=(.+)$/m.exec(salida)?.[1]?.trim() ?? "";
 } catch (e) {
 	// Si no se pudo ni preguntar, se dice por qué (no es que falte el secreto).
+	// El motivo lo da SST por stderr (los secretos salen por stdout, que no se
+	// muestra); por si acaso, una URL de conexión no se imprime.
+	const motivo = String((e as { stderr?: unknown }).stderr ?? "")
+		.replace(/postgres(ql)?:\/\/\S+/gi, "postgresql://…")
+		.trim();
 	console.error(
-		`No se pudieron leer los secretos de SST: ${e instanceof Error ? e.message.split("\n")[0] : e}`,
+		`No se pudieron leer los secretos de SST: ${e instanceof Error ? e.message.split("\n")[0] : e}${motivo ? `\n${motivo}` : ""}`,
 	);
 	process.exit(1);
 }

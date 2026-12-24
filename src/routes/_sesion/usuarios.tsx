@@ -9,10 +9,12 @@ import {
 } from "#/components/reporteria/Cuenta";
 import { type Col, isoDMY, lbl } from "#/lib/balas";
 import {
+	type CambioPermiso,
 	FECHAS_PERMISO,
 	NOMBRE_ROL,
 	PESTANAS,
 	type Permisos as PermisosRol,
+	permisoFecha,
 	ROLES_ASIGNABLES,
 	SIN_PERMISO,
 	sugerirUsuario,
@@ -279,9 +281,11 @@ function FormUsuario({
 				await router.invalidate({ sync: true });
 				onCerrar();
 			} else {
-				const { contrasena } = await crear({ data: r.data });
+				const creado = await crear({ data: r.data });
+				// Sin respuesta: la sesión venció y ya va al login.
+				if (!creado) return;
 				await router.invalidate({ sync: true });
-				onCreado(nombreDe(r.data), contrasena);
+				onCreado(nombreDe(r.data), creado.contrasena);
 			}
 		} catch (err) {
 			setGeneral(mensajeError(err));
@@ -448,9 +452,11 @@ function Resetear({
 						onClick={async () => {
 							setOcupado(true);
 							try {
-								const { contrasena } = await resetear({ data: { id: u.id } });
+								const hecho = await resetear({ data: { id: u.id } });
+								// Sin respuesta: la sesión venció y ya va al login.
+								if (!hecho) return;
 								await router.invalidate({ sync: true });
-								onHecho(contrasena);
+								onHecho(hecho.contrasena);
 							} catch (err) {
 								setGeneral(mensajeError(err));
 								setOcupado(false);
@@ -518,28 +524,44 @@ function Clave({
 // lector; el servidor es el que decide, la casilla solo lo configura.
 function Permisos({ inicial }: { inicial: PermisosRol }) {
 	const guardar = useServerFn(guardarPermisos);
+	const releer = useServerFn(obtenerPermisos);
 	const [lector, setLector] = useState(inicial);
 	const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
 	const [ocupado, setOcupado] = useState(false);
 
-	const aplicar = async (nuevo: PermisosRol, hecho: string) => {
+	// Se manda solo lo que cambió, y la respuesta trae cómo quedó todo (también
+	// lo que haya cambiado otro administrador). Si falla, se vuelve a leer lo
+	// guardado en vez de restaurar la copia de esta página.
+	const aplicar = async (
+		cambios: CambioPermiso[],
+		nuevo: PermisosRol,
+		hecho: string,
+	) => {
 		const antes = lector;
 		setLector(nuevo);
 		setOcupado(true);
 		setMsg(null);
 		try {
-			const r = await guardar({ data: nuevo });
+			const r = await guardar({ data: { cambios } });
+			// Sin respuesta: la sesión venció y ya va al login.
+			if (!r) return;
 			setLector(r.lector);
 			setMsg({ t: `Guardado: ${hecho}` });
 		} catch (e) {
-			setLector(antes);
 			setMsg({ t: mensajeError(e), err: true });
+			try {
+				const r = await releer();
+				setLector(r ? r.lector : antes);
+			} catch {
+				setLector(antes);
+			}
 		} finally {
 			setOcupado(false);
 		}
 	};
 	const cambiarPestana = (p: (typeof PESTANAS)[number], ve: boolean) =>
 		aplicar(
+			[{ permiso: p.id, permitido: ve }],
 			{
 				...lector,
 				pestanas: ve
@@ -548,9 +570,17 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 			},
 			`el lector ${ve ? "ahora ve" : "ya no ve"} ${p.t}.`,
 		);
-	const cambiarFechas = (fechas: Col[], hecho: string) =>
+	// Una fecha, o todas (Todas · Ninguna van con las siete, aunque esta página
+	// ya las muestre así).
+	const cambiarFechas = (cuales: readonly Col[], ve: boolean, hecho: string) =>
 		aplicar(
-			{ ...lector, fechas: FECHAS_PERMISO.filter((c) => fechas.includes(c)) },
+			cuales.map((c) => ({ permiso: permisoFecha(c), permitido: ve })),
+			{
+				...lector,
+				fechas: FECHAS_PERMISO.filter((c) =>
+					cuales.includes(c) ? ve : lector.fechas.includes(c),
+				),
+			},
 			hecho,
 		);
 	const nF = lector.fechas.length;
@@ -646,7 +676,8 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 									disabled={ocupado || nF === FECHAS_PERMISO.length}
 									onClick={() =>
 										cambiarFechas(
-											[...FECHAS_PERMISO],
+											FECHAS_PERMISO,
+											true,
 											"el lector ve todas las fechas.",
 										)
 									}
@@ -660,7 +691,8 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 									disabled={ocupado || nF === 0}
 									onClick={() =>
 										cambiarFechas(
-											[],
+											FECHAS_PERMISO,
+											false,
 											"el lector no ve fechas ni la barra Fechas en el reporte.",
 										)
 									}
@@ -683,9 +715,8 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 											aria-label={`${NOMBRE_ROL.lector}: ve ${lbl(c)}`}
 											onChange={(e) =>
 												cambiarFechas(
-													e.target.checked
-														? [...lector.fechas, c]
-														: lector.fechas.filter((x) => x !== c),
+													[c],
+													e.target.checked,
 													`el lector ${e.target.checked ? "ahora ve" : "ya no ve"} ${lbl(c)}.`,
 												)
 											}
