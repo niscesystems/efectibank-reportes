@@ -114,10 +114,20 @@ export const VISTAS: { t: string; c: Col[] | null }[] = [
 	{ t: "Todas las columnas", c: null },
 ];
 
-// No se muestran salvo que se elijan en "Columnas visibles" (o "Todas las
-// columnas"): el ID registro (SOLEQ_…) es la clave interna de la hoja. Si se
-// elige, va al final.
-export const OCULTAS_POR_DEFECTO: readonly Col[] = ["id_solicitud_equipo"];
+// Las que se ven al entrar (a pedido del dueño, 2026-12-28): hasta Área, más
+// Tareas, que es el ícono junto al nombre. Las demás, desde Resumen, empiezan
+// ocultas y se activan en "Columnas visibles" (o en "Fechas en el reporte").
+const VISIBLES_AL_INICIO: readonly Col[] = [
+	"proyecto",
+	"id_solicitud",
+	"nombre_solicitud",
+	"negocio",
+	"dirigido",
+	"usuario",
+	"estado",
+	"area",
+	"tareas",
+];
 
 // La columna Tareas no se dibuja en la tabla (a pedido del dueño, 2026-12-24):
 // elegida en "Columnas visibles" (lo está por defecto), se ve como el ícono
@@ -138,8 +148,8 @@ export const TAREAS_VAL = {
 } as const;
 
 // Orden en que se muestran las columnas en Detalle y Constructor (y en su
-// Excel): primero estas, después las demás en el orden de la hoja y al final
-// las ocultas por defecto. No es el del original: lo pidió el dueño del
+// Excel): primero estas, después las demás en el orden de la hoja y al final el
+// ID registro (SOLEQ_…), que es la clave interna de la hoja. No es el del original: lo pidió el dueño del
 // dashboard (2026-12-24). COLS sigue en el orden de la hoja, que es el que usa
 // la carga del Excel.
 const PRIMERAS: Col[] = [
@@ -158,10 +168,8 @@ const PRIMERAS: Col[] = [
 ];
 export const ORDEN_COLS: Col[] = [
 	...PRIMERAS,
-	...COLS.filter(
-		(c) => !PRIMERAS.includes(c) && !OCULTAS_POR_DEFECTO.includes(c),
-	),
-	...OCULTAS_POR_DEFECTO,
+	...COLS.filter((c) => !PRIMERAS.includes(c) && c !== "id_solicitud_equipo"),
+	"id_solicitud_equipo",
 ];
 
 // Las columnas que puede ver alguien con esas fechas permitidas (permiso
@@ -172,30 +180,38 @@ export const colsPermitidas = (
 ): Col[] =>
 	ORDEN_COLS.filter((c) => !c.startsWith("fecha") || fechas.includes(c));
 
-// Las que se ven sin parámetro cols: las permitidas menos OCULTAS_POR_DEFECTO.
+// Las que se ven sin parámetro cols: las de VISIBLES_AL_INICIO.
 export const colsPorDefecto = (fechas?: readonly string[]): Col[] =>
-	colsPermitidas(fechas).filter((c) => !OCULTAS_POR_DEFECTO.includes(c));
+	colsPermitidas(fechas).filter((c) => VISIBLES_AL_INICIO.includes(c));
 
-// Si esas columnas son justo las de por defecto (entonces cols no va en la URL).
+// Las que se ven en Reportes sin parámetro rcols: todas las permitidas menos el
+// ID registro. No dependen de lo que esté oculto en Solicitudes, porque ahí se
+// arman los reportes (a pedido del dueño, 2026-12-28).
+export const colsDeReportes = (fechas?: readonly string[]): Col[] =>
+	colsPermitidas(fechas).filter((c) => c !== "id_solicitud_equipo");
+
+// Si esas columnas son justo las de por defecto (entonces no van en la URL).
 export function sonPorDefecto(
 	cols: readonly string[],
 	fechas?: readonly string[],
+	porDefecto = colsPorDefecto,
 ): boolean {
-	const d = colsPorDefecto(fechas);
+	const d = porDefecto(fechas);
 	return cols.length === d.length && d.every((c) => cols.includes(c));
 }
 
-// Columnas visibles: las del parámetro cols, en ORDEN_COLS; sin parámetro, las
-// de por defecto. Una fecha no permitida no se muestra aunque esté en cols.
+// Columnas visibles: las del parámetro (cols, o rcols en Reportes), en
+// ORDEN_COLS; sin parámetro, las de por defecto de esa pestaña. Una fecha no permitida no se muestra aunque esté en cols.
 export function columnasVisibles(
 	cols: string[] | undefined,
 	fechas?: readonly string[],
+	porDefecto = colsPorDefecto,
 ): Col[] {
-	if (!cols?.length) return colsPorDefecto(fechas);
+	if (!cols?.length) return porDefecto(fechas);
 	const set = new Set(cols);
 	const v = colsPermitidas(fechas).filter((k) => set.has(k));
 	// Con solo Tareas no habría ninguna columna que dibujar.
-	return colsDeTabla(v).length ? v : colsPorDefecto(fechas);
+	return colsDeTabla(v).length ? v : porDefecto(fechas);
 }
 
 export const EST_COLOR: Record<string, string> = {
@@ -259,6 +275,11 @@ const condSchema = z.union([
 		op: z.string(),
 		a: z.string().optional(),
 		b: z.string().optional(),
+		// Solo en un rango (between) de fecha tentativa: suma las atrasadas, las
+		// anteriores al rango que aún no tienen fecha de producción.
+		atrasadas: z.boolean().optional().catch(undefined),
+		// Igual, pero suma las que no tienen fecha tentativa ni de producción.
+		sinFechas: z.boolean().optional().catch(undefined),
 	}),
 ]);
 export type Cond = z.infer<typeof condSchema>;
@@ -303,7 +324,15 @@ export function sinFechasOcultas<F extends Pick<Filtros, "colf" | "ord">>(
 	return {
 		...f,
 		colf: Object.fromEntries(
-			Object.entries(f.colf).filter(([c]) => !oculta(c)),
+			Object.entries(f.colf)
+				.filter(([c]) => !oculta(c))
+				// Sin ver la fecha de producción no se sabe cuáles están atrasadas ni
+				// cuáles no tienen ninguna fecha.
+				.map(([c, v]) =>
+					oculta("fecha_produccion") && Object.keys(sumaDe(c, v)).length
+						? [c, { ...v, atrasadas: undefined, sinFechas: undefined }]
+						: [c, v],
+				),
 		),
 		ord: oculta(f.ord.replace(/^-/, "")) ? "" : f.ord,
 	};
@@ -340,6 +369,32 @@ export const sTxt = (col: string, k: string) =>
 			: k === "vacio" || k === "__vacio"
 				? "Sin dato"
 				: k;
+
+// Lo que una condición de fecha tentativa suma a su rango: `atrasadas`,
+// `sinFechas` o nada ({}).
+export function sumaDe(
+	col: string,
+	cond: Cond | null | undefined,
+): { atrasadas?: true; sinFechas?: true } {
+	if (col !== "fecha_tentativa_producción" || !cond || Array.isArray(cond))
+		return {};
+	if (cond.op !== "between") return {};
+	return {
+		...(cond.atrasadas ? { atrasadas: true } : {}),
+		...(cond.sinFechas ? { sinFechas: true } : {}),
+	};
+}
+
+// Fuera del rango, pero sumada por la condición: todavía sin fecha de producción
+// y con la tentativa anterior al rango (atrasadas) o vacía (sinFechas).
+function esSumada(col: string, cond: Cond, r: Fila) {
+	const { atrasadas, sinFechas } = sumaDe(col, cond);
+	if (Array.isArray(cond) || !esVacio(r.fecha_produccion)) return false;
+	const t = r.fecha_tentativa_producción;
+	if (esVacio(t)) return !!sinFechas;
+	const d = aIso(t);
+	return !!atrasadas && !!d && !!cond.a && d < cond.a;
+}
 
 export function cumple(col: string, cond: Cond, raw: string) {
 	const v = (raw || "").trim();
@@ -405,6 +460,8 @@ export function filtrar(
 	const fechas = todas.filter(([c]) => c.startsWith("fecha"));
 	const otras = todas.filter(([c]) => !c.startsWith("fecha"));
 	const y = f.fechaop === "y";
+	const enFecha = (r: Fila, c: string, cond: Cond) =>
+		cumple(c, cond, r[c as Col]) || esSumada(c, cond, r);
 	return filas.filter((r) => {
 		if (
 			q &&
@@ -416,8 +473,8 @@ export function filtrar(
 		if (!otras.every(([c, cond]) => cumple(c, cond, r[c as Col]))) return false;
 		if (!fechas.length) return true;
 		return y
-			? fechas.every(([c, cond]) => cumple(c, cond, r[c as Col]))
-			: fechas.some(([c, cond]) => cumple(c, cond, r[c as Col]));
+			? fechas.every(([c, cond]) => enFecha(r, c, cond))
+			: fechas.some(([c, cond]) => enFecha(r, c, cond));
 	});
 }
 
@@ -512,7 +569,10 @@ export function condTxt(c: string, cond: Cond) {
 	const f = t === "date" ? isoDMY : (x: string) => x;
 	const name = (OPS[t]?.[op] ?? op).toLowerCase();
 	if (op === "has" || op === "none") return name;
-	if (op === "between") return `entre ${f(a)} y ${f(b)}`;
+	if (op === "between") {
+		const s = sumaDe(c, cond);
+		return `entre ${f(a)} y ${f(b)}${s.atrasadas ? ", o anterior sin fecha de producción" : ""}${s.sinFechas ? ", o sin ninguna de las dos fechas" : ""}`;
+	}
 	if (op === "contains" || op === "ncontains") return `${name} “${a}”`;
 	return `${name} ${f(a)}`;
 }
@@ -556,6 +616,131 @@ export function atajos(hoy = new Date()): [string, string, string][] {
 		["Este año", `${y}-01-01`, `${y}-12-31`],
 		["Año anterior", `${y - 1}-01-01`, `${y - 1}-12-31`],
 	];
+}
+
+// --- Fechas de los reportes predeterminados -------------------------------------
+// A pedido del dueño (2026-12-28), se abren con la fecha de producción del mes
+// actual O la fecha tentativa del mes actual y el siguiente.
+
+// "aaaa-mm" de hoy en Perú (el servidor corre en UTC).
+const mesDeHoy = (hoy: Date) =>
+	new Intl.DateTimeFormat("en-CA", {
+		timeZone: "America/Lima",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	})
+		.format(hoy)
+		.slice(0, 7);
+
+function fechasDelMes(mes: string): Colf {
+	const [y, m] = mes.split("-").map(Number);
+	// Día 0 = el último del mes anterior al indicado (m va de 1 a 12).
+	const fin = (n: number) =>
+		new Date(Date.UTC(y, m + n, 0)).toISOString().slice(0, 10);
+	return {
+		fecha_produccion: { op: "between", a: `${mes}-01`, b: fin(0) },
+		fecha_tentativa_producción: { op: "between", a: `${mes}-01`, b: fin(1) },
+	};
+}
+export const fechasPredeterminadas = (hoy = new Date()) =>
+	fechasDelMes(mesDeHoy(hoy));
+
+const esPredeterminado = (rep: unknown) => !String(rep ?? "").startsWith("g:");
+
+// colf sin las fechas que puso un reporte predeterminado (de este mes o de otro:
+// un enlace guardado). Si las cambiaron a mano, son del usuario y se quedan.
+function sinFechasPredeterminadas(colf: Colf): Colf {
+	const p = colf.fecha_produccion;
+	if (!p || Array.isArray(p) || !/^\d{4}-\d{2}-01$/.test(p.a ?? ""))
+		return colf;
+	const regla = Object.entries(fechasDelMes((p.a as string).slice(0, 7)));
+	const igual = regla.every(([c, r]) => {
+		const x = colf[c];
+		if (!x || Array.isArray(x) || Array.isArray(r)) return false;
+		return x.op === r.op && x.a === r.a && x.b === r.b;
+	});
+	if (!igual) return colf;
+	return Object.fromEntries(
+		Object.entries(colf).filter(([c]) => !regla.some(([k]) => k === c)),
+	);
+}
+
+// Lo que un predeterminado filtra además de las fechas.
+const FILTRO_PROPIO: Record<string, Colf> = {
+	pendientes: { tareas: [TAREAS_VAL.pend] },
+	// Los nombres, tal cual en la hoja Glosario.
+	priorizados: {
+		estado: ["Priorizado", "Desarrollo", "Pruebas QA", "Pruebas UAT"],
+	},
+};
+const filtroPropio = (rep: unknown): Colf =>
+	typeof rep === "string" && Object.hasOwn(FILTRO_PROPIO, rep)
+		? FILTRO_PROPIO[rep]
+		: {};
+// Las fechas de este mes según el reporte: el de tareas pendientes suma las
+// solicitudes atrasadas, y el de priorizados esas y las que aún no tienen fecha
+// (a pedido del dueño, 2026-12-28).
+const SUMA_FECHAS: Record<string, { atrasadas?: true; sinFechas?: true }> = {
+	pendientes: { atrasadas: true },
+	priorizados: { atrasadas: true, sinFechas: true },
+};
+function fechasDe(rep: unknown, hoy: Date): Colf {
+	const f = fechasPredeterminadas(hoy);
+	if (typeof rep !== "string" || !Object.hasOwn(SUMA_FECHAS, rep)) return f;
+	return {
+		...f,
+		fecha_tentativa_producción: {
+			...(f.fecha_tentativa_producción as Exclude<Cond, string[]>),
+			...SUMA_FECHAS[rep],
+		},
+	};
+}
+export const filtrosPredeterminados = (
+	rep: string,
+	hoy = new Date(),
+): Colf => ({
+	...filtroPropio(rep),
+	...fechasDe(rep, hoy),
+});
+
+const mismoColf = (a: Colf, b: Colf) =>
+	Object.keys(a).length === Object.keys(b).length &&
+	Object.keys(a).every((c) => JSON.stringify(a[c]) === JSON.stringify(b[c]));
+
+// Al entrar a Reportes con un predeterminado: colf con su filtro propio y las
+// fechas de este mes (salvo que ya traiga otras fechas), o null si no hay nada
+// que cambiar.
+export function colfAlEntrar(
+	colf: Colf,
+	rep: string | undefined,
+	hoy = new Date(),
+): Colf | null {
+	if (!esPredeterminado(rep)) return null;
+	const resto = sinFechasPredeterminadas(colf);
+	const otras = Object.keys(resto).some((c) => c.startsWith("fecha"));
+	const nuevo = {
+		...resto,
+		...filtroPropio(rep),
+		...(otras ? {} : fechasDe(rep, hoy)),
+	};
+	return mismoColf(colf, nuevo) ? null : nuevo;
+}
+
+// Al salir de Reportes, esos filtros no pasan a los de otras pestañas.
+export function alSalirDeReportes(
+	prev: Record<string, unknown>,
+): Record<string, unknown> {
+	if (!prev.colf || !esPredeterminado(prev.rep)) return prev;
+	const propio = filtroPropio(prev.rep);
+	return {
+		...prev,
+		colf: Object.fromEntries(
+			Object.entries(sinFechasPredeterminadas(prev.colf as Colf)).filter(
+				([c, v]) => JSON.stringify(v) !== JSON.stringify(propio[c]),
+			),
+		),
+	};
 }
 
 // --- Formatos (d3.format(",") y d3.format(".1%") del original) ----------------

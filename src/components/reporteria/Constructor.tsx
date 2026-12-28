@@ -9,17 +9,20 @@ import { z } from "zod";
 import {
 	COLS,
 	type Col,
+	colsDeReportes,
 	colsDeTabla,
 	colsPermitidas,
 	columnasVisibles,
 	esVacio,
 	type Filtros,
+	filtrosPredeterminados,
 	filtrosSchema,
 	filtroTexto,
 	fmt,
 	lbl,
 	sigOrden,
 	sinFechasOcultas,
+	sonPorDefecto,
 	WIDE,
 } from "#/lib/balas";
 import { type Detalle, type FilaDetalle, LIMITE } from "#/server/balas";
@@ -27,6 +30,7 @@ import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
 import { useFechas } from "./Cuenta";
 import {
+	Columnas,
 	conTareas,
 	Encabezado,
 	NombreConTareas,
@@ -44,15 +48,74 @@ type Predef = {
 	// La descripción no se ve; queda para lectores de pantalla y Claude en Chrome
 	// (Reportes Producción, a pedido del dueño, 2026-12-24).
 	dOculta?: boolean;
+	// Columnas que empiezan ocultas en este reporte; se pueden activar en
+	// "Columnas visibles".
+	ocultas?: readonly Col[];
+	// Muestra bajo cada fila sus tareas pendientes, ya desplegadas, y no las
+	// concluidas.
+	pendientes?: boolean;
 	heads: Partial<Record<Col, string>>;
-	colf?: Filtros["colf"];
 };
 
-const PREDEF: Record<"produccion" | "iniciativas", Predef> = {
+const OCULTAS_INICIATIVAS: readonly Col[] = [
+	"resumen_solicitud",
+	"fecha_ultimo_ingreso",
+	"fecha_inicio_desarrollo",
+	"fecha_fin_desarrollo",
+	"fecha_fin_qa",
+	"fecha_fin_uat",
+	"flag_requiere_comunicacion",
+	"responsable_comunicacion",
+	"flag_comite",
+	"Comentario",
+	"flag_eliminado",
+];
+const HEADS_INICIATIVAS: Predef["heads"] = {
+	id_solicitud: "Solicitud",
+	nombre_solicitud: "Nombre de la solicitud",
+	dirigido: "Equipo",
+	usuario: "Usuario",
+	estado: "Estado",
+	fecha_produccion: "Fecha de producción",
+	fecha_tentativa_producción: "Fecha tentativa de producción",
+};
+
+// Las únicas con que abre Requerimientos priorizados (lista del dueño).
+const COLS_PRIORIZADOS: readonly Col[] = [
+	"proyecto",
+	"id_solicitud",
+	"nombre_solicitud",
+	"negocio",
+	"dirigido",
+	"usuario",
+	"estado",
+	"area",
+	"tareas",
+	"fecha_tentativa_producción",
+	"fecha_inicio_desarrollo",
+	"fecha_fin_desarrollo",
+	"fecha_fin_qa",
+	"fecha_fin_uat",
+];
+
+const PREDEF: Record<
+	"produccion" | "iniciativas" | "pendientes" | "priorizados",
+	Predef
+> = {
 	produccion: {
 		t: "Reportes Producción",
-		d: "Solicitudes con fecha de producción (columna P) o fecha tentativa de producción (columna K). Se muestran con las columnas y fechas que tienes visibles en la pestaña Solicitudes.",
+		d: "Solicitudes con fecha de producción (columna P) en el mes actual o fecha tentativa de producción (columna K) en el mes actual o el siguiente, salvo que cambies las fechas en el panel de filtros. Se muestran con las columnas elegidas en Columnas visibles.",
 		dOculta: true,
+		// A pedido del dueño (2026-12-28).
+		ocultas: [
+			"resumen_solicitud",
+			"fecha_ultimo_ingreso",
+			"fecha_inicio_desarrollo",
+			"fecha_fin_desarrollo",
+			"fecha_fin_qa",
+			"fecha_fin_uat",
+			"flag_comite",
+		],
 		heads: {
 			id_solicitud: "Solicitud",
 			nombre_solicitud: "Nombre de la solicitud",
@@ -65,29 +128,48 @@ const PREDEF: Record<"produccion" | "iniciativas", Predef> = {
 			flag_requiere_comunicacion: "flag_requiere_comunicacion",
 			responsable_comunicacion: "responsable_comunicacion",
 		},
-		// Al abrirlo desde el menú, la segmentación muestra su regla: con fecha de
-		// producción O con fecha tentativa.
-		colf: {
-			fecha_produccion: { op: "has" },
-			fecha_tentativa_producción: { op: "has" },
-		},
 	},
 	iniciativas: {
 		t: "Reporte iniciativas",
-		d: "Todas las solicitudes, con las columnas y fechas que tienes visibles en la pestaña Solicitudes.",
-		heads: {
-			id_solicitud: "Solicitud",
-			nombre_solicitud: "Nombre de la solicitud",
-			dirigido: "Equipo",
-			usuario: "Usuario",
-			estado: "Estado",
-			fecha_produccion: "Fecha de producción",
-			fecha_tentativa_producción: "Fecha tentativa de producción",
-		},
+		d: "Al abrirlo muestra las solicitudes con fecha de producción del mes actual o fecha tentativa del mes actual o el siguiente; puedes cambiar las fechas en el panel de filtros.",
+		// A pedido del dueño (2026-12-28).
+		ocultas: OCULTAS_INICIATIVAS,
+		heads: HEADS_INICIATIVAS,
+	},
+	// A pedido del dueño (2026-12-28).
+	pendientes: {
+		t: "Reporte tareas pendientes",
+		d: "Al abrirlo muestra las solicitudes con tareas pendientes, y esas tareas debajo, que tienen fecha de producción del mes actual, fecha tentativa del mes actual o el siguiente, o están atrasadas (fecha tentativa anterior y sin fecha de producción); puedes cambiar las fechas en el panel de filtros.",
+		pendientes: true,
+		ocultas: OCULTAS_INICIATIVAS,
+		heads: HEADS_INICIATIVAS,
+	},
+	// A pedido del dueño (2026-12-28).
+	priorizados: {
+		t: "Requerimientos priorizados",
+		d: "Al abrirlo muestra las solicitudes en estado Priorizado, Desarrollo, Pruebas QA o Pruebas UAT con fecha de producción del mes actual, fecha tentativa del mes actual o el siguiente, atrasadas (fecha tentativa anterior y sin fecha de producción) o sin ninguna de las dos fechas; puedes cambiar los filtros en el panel.",
+		ocultas: COLS.filter((c) => !COLS_PRIORIZADOS.includes(c)),
+		heads: HEADS_INICIATIVAS,
 	},
 };
 const esPredef = (k: string): k is keyof typeof PREDEF =>
 	Object.hasOwn(PREDEF, k);
+// Columnas con que abre un reporte sin parámetro rcols: las de Reportes menos
+// las que ese predeterminado oculta.
+const colsDeInicio = (key: string) => (fechas?: readonly string[]) => {
+	const ocultas = esPredef(key) ? PREDEF[key].ocultas : undefined;
+	return colsDeReportes(fechas).filter((c) => !ocultas?.includes(c));
+};
+// Lo que cambia en la URL al abrir un predeterminado: solo sus filtros, con las
+// fechas del mes en que se abre, y sus columnas (no las elegidas en otro reporte).
+const abrirPredef = (rep: string): Partial<Busqueda> => ({
+	rep,
+	rcols: undefined,
+	q: "",
+	ord: "",
+	fechaop: "o",
+	colf: filtrosPredeterminados(rep),
+});
 const COLS_INICIO: Col[] = ["id_solicitud", "nombre_solicitud", "estado"];
 
 // --- Reportes guardados en este navegador -----------------------------------------
@@ -156,6 +238,7 @@ type Reporte =
 			t: string;
 			d: string;
 			dOculta?: boolean;
+			pendientes?: boolean;
 	  }
 	| { tipo: "guardado"; key: string; t: string; d: string; row: Guardado }
 	| { tipo: "falta"; key: string; t: string; d: string };
@@ -258,8 +341,8 @@ type Props = {
 };
 
 // Reporte en pantalla con sus columnas y encabezados. Un reporte guardado se
-// abre con sus columnas; los predeterminados muestran las columnas visibles de
-// Detalle de solicitudes. También lo usa "Descargar Excel". `fechas`: las que
+// abre con sus columnas; los predeterminados muestran las de "Columnas
+// visibles" de Reportes (`cols`, el parámetro rcols). También lo usa "Descargar Excel". `fechas`: las que
 // permite su rol; las otras no se muestran aunque el reporte las tenga.
 export function verReporte(
 	rep: string | undefined,
@@ -268,7 +351,7 @@ export function verReporte(
 	fechas: readonly string[],
 ) {
 	const reporte = reporteDe(rep, lista);
-	const visibles = columnasVisibles(cols, fechas);
+	const visibles = columnasVisibles(cols, fechas, colsDeInicio(reporte.key));
 	const verCols: Col[] =
 		reporte.tipo === "guardado"
 			? colsDeGuardado(reporte.row, fechas)
@@ -365,7 +448,7 @@ export function Constructor({
 						msg={rapido.key === reporte.key ? rapido.msg : ""}
 						eliminar={(g) => {
 							escribir((l) => l.filter((x) => x.id !== g.id));
-							actualizar({ rep: "produccion" });
+							actualizar(abrirPredef("produccion"));
 						}}
 						guardarFiltros={(g) => {
 							try {
@@ -398,7 +481,23 @@ export function Constructor({
 							guardarNuevo(nombreSugerido(g.nombre), g.cols, g.base, g.filtros)
 						}
 					/>
-					<p className="rp-cnt">{conteo}</p>
+					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
+					{reporte.tipo === "predef" ? (
+						<Columnas
+							conteo={conteo}
+							visibles={visibles}
+							permitidas={colsPermitidas(fechas)}
+							setCols={(next) =>
+								actualizar({
+									rcols: sonPorDefecto(next, fechas, colsDeInicio(reporte.key))
+										? undefined
+										: next,
+								})
+							}
+						/>
+					) : (
+						<p className="rp-cnt">{conteo}</p>
+					)}
 					<BarraH tabla={tabla} id="tw-reporte" />
 					<div className="rp-tablewrap" id="tw-reporte" ref={tabla}>
 						<table className="rp-table" id="tabla-reporte">
@@ -421,6 +520,9 @@ export function Constructor({
 								</tr>
 							</thead>
 							<Cuerpo
+								// Lo desplegado no pasa de un reporte a otro.
+								key={reporte.key}
+								pendientes={reporte.tipo === "predef" && !!reporte.pendientes}
 								filas={datos.filas}
 								cols={verCols}
 								glosario={datos.glosario}
@@ -434,10 +536,12 @@ export function Constructor({
 }
 
 function Cuerpo({
+	pendientes,
 	filas,
 	cols,
 	glosario,
 }: {
+	pendientes: boolean;
 	filas: FilaDetalle[];
 	cols: Col[];
 	glosario: Record<string, string>;
@@ -459,7 +563,11 @@ function Cuerpo({
 	return (
 		<tbody>
 			{filas.map((r) => {
-				const abierta = abiertas.has(r.fila);
+				// Con `pendientes` las filas empiezan desplegadas y el clic las cierra.
+				const abierta = abiertas.has(r.fila) !== pendientes;
+				const items = (r.info?.items ?? []).filter(
+					(t) => !pendientes || t.pend,
+				);
 				return (
 					<Fragment key={r.fila}>
 						<tr>
@@ -472,6 +580,7 @@ function Cuerpo({
 												r={r}
 												abierta={abierta}
 												conIcono={conIcono}
+												soloPendientes={pendientes}
 												onTareas={() => alternar(r.fila)}
 											/>
 										</td>
@@ -507,8 +616,8 @@ function Cuerpo({
 								);
 							})}
 						</tr>
-						{conIcono && abierta && r.info ? (
-							<SubfilaTareas items={r.info.items} span={tabla.length} />
+						{conIcono && abierta && items.length ? (
+							<SubfilaTareas items={items} span={tabla.length} />
 						) : null}
 					</Fragment>
 				);
@@ -662,14 +771,11 @@ function Rail({
 				>
 					<p className="rb-mg">Predeterminados</p>
 					{Object.entries(PREDEF).map(([key, r]) =>
-						opcion(key, r.t, "Columnas de la pestaña Solicitudes", () =>
-							actualizar({
-								rep: key,
-								q: "",
-								ord: "",
-								fechaop: "o",
-								colf: r.colf ?? {},
-							}),
+						opcion(
+							key,
+							r.t,
+							`${colsDeInicio(key)(fechas).length} columnas`,
+							() => actualizar(abrirPredef(key)),
 						),
 					)}
 					<p className="rb-mg">Mis reportes</p>
@@ -686,7 +792,12 @@ function Rail({
 								`g:${g.id}`,
 								g.nombre,
 								`${colsDeGuardado(g, fechas).length} columnas · ${fechaCorta(g.creado)}`,
-								() => actualizar({ rep: `g:${g.id}`, ...g.filtros }),
+								() =>
+									actualizar({
+										rep: `g:${g.id}`,
+										rcols: undefined,
+										...g.filtros,
+									}),
 							),
 						)
 					)}
@@ -709,7 +820,7 @@ function Rail({
 }
 
 // Crear reporte: solo pide el nombre y guarda los filtros del panel con las
-// columnas visibles del Detalle.
+// columnas visibles de Reportes.
 function FormCrear({
 	lista,
 	filas,
@@ -766,7 +877,7 @@ function FormCrear({
 			<b>Crear reporte</b>
 			<span>
 				Se guardan solo tus filtros del panel ({fmt(filas)} registros), con las{" "}
-				{visibles.length} columnas visibles de la pestaña Solicitudes.
+				{visibles.length} columnas visibles de la pestaña Reportes.
 				{fOcultas
 					? ` Las ${fOcultas === 1 ? "fecha que ocultaste no se guarda" : `${fOcultas} fechas que ocultaste no se guardan`} en el reporte.`
 					: ""}

@@ -13,6 +13,7 @@ import {
 	SEG_FLAGS,
 	SEGS,
 	sTxt,
+	sumaDe,
 	TAREAS_VAL,
 } from "#/lib/balas";
 import type { Segmento } from "#/server/balas";
@@ -514,7 +515,13 @@ function Fechas({
 							...colf,
 							[l.col]:
 								x && z
-									? { op: "between", a: x, b: z }
+									? {
+											op: "between",
+											a: x,
+											b: z,
+											// Mover el rango no quita las atrasadas ni las sin fecha.
+											...sumaDe(l.col, l.cond),
+										}
 									: x
 										? { op: "from", a: x }
 										: z
@@ -524,7 +531,15 @@ function Fechas({
 					}}
 				/>
 			))}
-			<p className="sg-res">{nota}</p>
+			<p className="sg-res">
+				{nota}
+				{lineas.some((l) => sumaDe(l.col, l.cond).atrasadas)
+					? " Incluye las atrasadas: tentativa anterior y sin fecha de producción."
+					: ""}
+				{lineas.some((l) => sumaDe(l.col, l.cond).sinFechas)
+					? " Incluye las que aún no tienen fecha de producción ni tentativa."
+					: ""}
+			</p>
 		</section>
 	);
 }

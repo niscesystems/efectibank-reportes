@@ -286,11 +286,14 @@ export function NombreConTareas({
 	r,
 	abierta,
 	conIcono,
+	soloPendientes,
 	onTareas,
 }: {
 	r: FilaDetalle;
 	abierta: boolean;
 	conIcono: boolean;
+	// Debajo solo se despliegan las pendientes (Reporte tareas pendientes).
+	soloPendientes?: boolean;
 	onTareas: () => void;
 }) {
 	if (!conIcono) return <>{r.nombre_solicitud || ""}</>;
@@ -303,6 +306,7 @@ export function NombreConTareas({
 						info={r.info}
 						sol={r.id_solicitud}
 						abierta={abierta}
+						soloPendientes={soloPendientes}
 						onClick={onTareas}
 					/>
 				) : null}
@@ -338,11 +342,13 @@ export function TareasEnNombre({
 	info,
 	sol,
 	abierta,
+	soloPendientes,
 	onClick,
 }: {
 	info: InfoTareas & { alerta: boolean };
 	sol: string;
 	abierta: boolean;
+	soloPendientes?: boolean;
 	onClick: () => void;
 }) {
 	const id = useId();
@@ -364,7 +370,11 @@ export function TareasEnNombre({
 		// Al desplazarse la tabla o la página deja de estar junto al ícono.
 		window.addEventListener("scroll", ocultar, { capture: true, once: true });
 	};
-	const cuantas = info.n === 1 ? "la tarea" : `las ${info.n} tareas`;
+	const cuantas = soloPendientes
+		? "las tareas pendientes"
+		: info.n === 1
+			? "la tarea"
+			: `las ${info.n} tareas`;
 	return (
 		<>
 			<button
@@ -520,8 +530,9 @@ export function TablaTareas({
 	);
 }
 
-// "Columnas visibles": vistas predefinidas y casillas por columna.
-function Columnas({
+// "Columnas visibles": vistas predefinidas y casillas por columna. También en
+// Reportes, con sus propias columnas.
+export function Columnas({
 	conteo,
 	visibles,
 	permitidas,

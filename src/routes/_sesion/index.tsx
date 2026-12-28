@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_sesion/")({
 });
 
 function PaginaDetalle() {
-	const { cols, rep: _rep, ...pedido } = Route.useSearch();
+	const { cols, rcols: _rcols, rep: _rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	// Las fechas que no permite su rol tampoco van como columnas del Excel.

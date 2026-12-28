@@ -6,6 +6,7 @@ import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+	alSalirDeReportes,
 	type Filtros,
 	filtroTexto,
 	fmt,
@@ -484,7 +485,13 @@ export function Marco({
 									<Link
 										key={p.id}
 										to={p.to}
-										search={sinDefectos}
+										search={(prev) =>
+											sinDefectos(
+												pestana === "constructor" && p.id !== pestana
+													? alSalirDeReportes(prev)
+													: prev,
+											)
+										}
 										aria-current={p.id === pestana ? "page" : undefined}
 										className={`rp-pill${p.id === pestana ? " on" : ""}`}
 									>

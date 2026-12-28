@@ -6,7 +6,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { useId, useRef } from "react";
-import { EST_COLOR } from "#/lib/balas";
+import { alSalirDeReportes, EST_COLOR } from "#/lib/balas";
 import { usePuedeVer } from "./Cuenta";
 import { sinDefectos } from "./Marco";
 
@@ -63,7 +63,10 @@ export function EstadoConInfo({
 						{verGlosario ? (
 							<Link
 								to="/glosario"
-								search={(prev) => ({ ...sinDefectos(prev), gsel: estado })}
+								search={(prev) => ({
+									...sinDefectos(alSalirDeReportes(prev)),
+									gsel: estado,
+								})}
 								className="gl-ver"
 								onClick={() => caja.current?.hidePopover()}
 							>

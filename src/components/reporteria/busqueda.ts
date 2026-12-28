@@ -8,7 +8,10 @@ import { type Filtros, filtrosSchema, textoUrl } from "#/lib/balas";
 
 export const busquedaSchema = filtrosSchema.extend({
 	cols: z.array(z.string()).optional().catch(undefined),
-	// Reporte abierto en el Constructor: "produccion", "iniciativas" o "g:<id>".
+	// Columnas visibles de Reportes, aparte de las de Solicitudes.
+	rcols: z.array(z.string()).optional().catch(undefined),
+	// Reporte abierto en el Constructor: "produccion", "iniciativas", "pendientes",
+	// "priorizados" o "g:<id>".
 	rep: z.string().max(100).optional().catch(undefined),
 	// Solicitud con la ficha abierta (en cualquier pestaña).
 	sol: textoUrl(z.string().trim().min(1).max(100)).optional().catch(undefined),

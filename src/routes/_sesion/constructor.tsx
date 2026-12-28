@@ -1,4 +1,8 @@
-import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	redirect,
+	stripSearchParams,
+} from "@tanstack/react-router";
 import {
 	busquedaSchema,
 	porDefecto,
@@ -11,12 +15,24 @@ import {
 } from "#/components/reporteria/Constructor";
 import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
-import { sinFechasOcultas } from "#/lib/balas";
+import { colfAlEntrar, sinFechasOcultas } from "#/lib/balas";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/constructor")({
 	validateSearch: busquedaSchema,
 	search: { middlewares: [stripSearchParams(porDefecto)] },
+	// Al entrar, un reporte predeterminado se abre con las fechas de este mes. Solo
+	// al entrar: si luego se cambian o se quitan en el panel, se respeta.
+	beforeLoad: ({ cause, search }) => {
+		if (cause !== "enter") return;
+		const colf = colfAlEntrar(search.colf, search.rep);
+		if (colf)
+			throw redirect({
+				to: "/constructor",
+				search: { ...search, colf, fechaop: "o" },
+				replace: true,
+			});
+	},
 	// El reporte elegido y las columnas visibles no cambian las filas.
 	loaderDeps: ({ search: { q, colf, fechaop, ord } }) => ({
 		q,
@@ -33,7 +49,7 @@ export const Route = createFileRoute("/_sesion/constructor")({
 });
 
 function PaginaConstructor() {
-	const { cols, rep, ...pedido } = Route.useSearch();
+	const { cols: _cols, rcols: cols, rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	const guardados = useGuardados();
