@@ -693,7 +693,7 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 										cambiarFechas(
 											FECHAS_PERMISO,
 											false,
-											"el lector no ve fechas ni la barra Fechas en el reporte.",
+											"el lector no ve fechas.",
 										)
 									}
 								>
@@ -728,8 +728,7 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 						{nF === 0 ? (
 							<tr className="cu-nota">
 								<td colSpan={3}>
-									Sin fechas marcadas, el lector no ve la barra “Fechas en el
-									reporte” ni columnas de fecha.
+									Sin fechas marcadas, el lector no ve ninguna columna de fecha.
 								</td>
 							</tr>
 						) : null}

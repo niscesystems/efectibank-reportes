@@ -58,7 +58,7 @@ export function permisosDe(
 	};
 }
 
-// Las fechas pueden quedar en cero: entonces no ve "Fechas en el reporte".
+// Las fechas pueden quedar en cero: entonces no ve ninguna.
 export type Permisos = { pestanas: Pestana[]; fechas: Col[] };
 
 export const MIN_PESTANAS = "El lector tiene que ver al menos una pestaña.";

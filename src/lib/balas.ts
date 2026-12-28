@@ -22,6 +22,8 @@ export const COLS = [
 	"usuario",
 	"estado",
 	"fecha_tentativa_producción",
+	"fecha_requerida",
+	"fecha_tentativa_ti",
 	"fecha_inicio_desarrollo",
 	"fecha_fin_desarrollo",
 	"fecha_fin_qa",
@@ -48,6 +50,8 @@ export const LABELS: Record<Col, string> = {
 	negocio: "Negocio",
 	usuario: "Usuario",
 	estado: "Estado",
+	fecha_requerida: "Fecha requerida",
+	fecha_tentativa_ti: "Fecha tentativa de TI",
 	fecha_tentativa_producción: "Fecha tentativa de producción",
 	fecha_inicio_desarrollo: "Inicio desarrollo",
 	fecha_fin_desarrollo: "Fin desarrollo",
@@ -69,16 +73,6 @@ export const WIDE = new Set<string>([
 ]);
 
 export const FECHAS_COLS = COLS.filter((c) => c.startsWith("fecha"));
-const FECHAS_CORTO: Record<string, string> = {
-	fecha_ultimo_ingreso: "Último ingreso",
-	fecha_tentativa_producción: "Tentativa",
-	fecha_inicio_desarrollo: "Inicio desarrollo",
-	fecha_fin_desarrollo: "Fin desarrollo",
-	fecha_fin_qa: "Fin QA",
-	fecha_fin_uat: "Fin UAT",
-	fecha_produccion: "Producción",
-};
-export const fCorto = (c: string) => FECHAS_CORTO[c] ?? lbl(c);
 
 export const VISTAS: { t: string; c: Col[] | null }[] = [
 	{
@@ -114,9 +108,9 @@ export const VISTAS: { t: string; c: Col[] | null }[] = [
 	{ t: "Todas las columnas", c: null },
 ];
 
-// Las que se ven al entrar (a pedido del dueño, 2026-12-28): hasta Área, más
-// Tareas, que es el ícono junto al nombre. Las demás, desde Resumen, empiezan
-// ocultas y se activan en "Columnas visibles" (o en "Fechas en el reporte").
+// Las que se ven al entrar (a pedido del dueño, 2026-12-28): hasta
+// Estado, Tareas, que es el ícono junto al nombre, la fecha tentativa de TI y la
+// de producción. Las demás empiezan ocultas y se activan en "Columnas visibles".
 const VISIBLES_AL_INICIO: readonly Col[] = [
 	"proyecto",
 	"id_solicitud",
@@ -125,8 +119,9 @@ const VISIBLES_AL_INICIO: readonly Col[] = [
 	"dirigido",
 	"usuario",
 	"estado",
-	"area",
 	"tareas",
+	"fecha_tentativa_ti",
+	"fecha_produccion",
 ];
 
 // La columna Tareas no se dibuja en la tabla (a pedido del dueño, 2026-12-24):
@@ -165,6 +160,8 @@ const PRIMERAS: Col[] = [
 	"tareas",
 	"fecha_ultimo_ingreso",
 	"fecha_tentativa_producción",
+	"fecha_requerida",
+	"fecha_tentativa_ti",
 ];
 export const ORDEN_COLS: Col[] = [
 	...PRIMERAS,
@@ -801,6 +798,14 @@ export const tsPend = (r: Pick<FilaTarea, "estado_tarea_solicitud">) =>
 export const tsElim = (r: Pick<FilaTarea, "flag_eliminado">) =>
 	/^s[ií]$/i.test(r.flag_eliminado || "");
 
+// Sin un orden elegido, las pendientes van primero (a pedido del dueño,
+// 2026-12-28) y dentro de cada grupo se conserva el orden en que llegan.
+export function ordenarTareas(rows: FilaTarea[], ord: string) {
+	if (ord) return ordenar(rows, ord);
+	const pend = (r: FilaTarea) => tsPend(r) && !tsElim(r);
+	return [...rows.filter(pend), ...rows.filter((r) => !pend(r))];
+}
+
 export const TS_VISTAS = [
 	["todas", "Todas", () => true],
 	["con", "Con SOL", (r: FilaTarea) => !esVacio(r.solicitud)],
@@ -821,7 +826,8 @@ const iso = z
 	.default("")
 	.catch("");
 export const tareasSchema = z.object({
-	tv: z.enum(["todas", "con", "sin", "pend"]).default("todas").catch("todas"),
+	// Se abre en Pendientes (a pedido del dueño, 2026-12-28).
+	tv: z.enum(["todas", "con", "sin", "pend"]).default("pend").catch("pend"),
 	tq: textoUrl(z.string().max(200)).default("").catch(""),
 	tf: z.record(z.string(), z.array(z.string())).default({}).catch({}),
 	tfa: iso,
@@ -831,7 +837,7 @@ export const tareasSchema = z.object({
 });
 export type FiltrosTareas = z.infer<typeof tareasSchema>;
 export const tareasPorDefecto: FiltrosTareas = {
-	tv: "todas",
+	tv: "pend",
 	tq: "",
 	tf: {},
 	tfa: "",

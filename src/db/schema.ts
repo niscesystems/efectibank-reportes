@@ -44,6 +44,8 @@ export const registros = pgTable(
 		negocio: text(),
 		usuario: text(),
 		estado: text(),
+		fechaRequerida: date("fecha_requerida"),
+		fechaTentativaTi: date("fecha_tentativa_ti"),
 		fechaTentativaProduccion: date("fecha_tentativa_produccion"),
 		fechaInicioDesarrollo: date("fecha_inicio_desarrollo"),
 		fechaFinDesarrollo: date("fecha_fin_desarrollo"),

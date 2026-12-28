@@ -22,6 +22,7 @@ import {
 	type InfoTareas,
 	nFiltrosTareas,
 	ordenar,
+	ordenarTareas,
 	SEG_FLAGS,
 	SEGS,
 	sinFechasOcultas,
@@ -84,6 +85,8 @@ function filaDe(r: Registro): Fila {
 		negocio: r.negocio ?? "",
 		usuario: r.usuario ?? "",
 		estado: r.estado ?? "",
+		fecha_requerida: dmy(r.fechaRequerida),
+		fecha_tentativa_ti: dmy(r.fechaTentativaTi),
 		fecha_tentativa_producción: dmy(r.fechaTentativaProduccion),
 		fecha_inicio_desarrollo: dmy(r.fechaInicioDesarrollo),
 		fecha_fin_desarrollo: dmy(r.fechaFinDesarrollo),
@@ -559,7 +562,7 @@ export const obtenerTareas = createServerFn({ method: "GET" })
 						nombre_solicitud: v.nombre_solicitud || r.nombre || "",
 					};
 				});
-				const vista = ordenar(filtrarTareas(filas, f), f.tord);
+				const vista = ordenarTareas(filtrarTareas(filas, f), f.tord);
 				const segmentos = TS_SEGS.map(([c]): Segmento => {
 					const sel = f.tf[c] ?? [];
 					const todos = new Set(filas.map((r) => tsKey(r, c)));

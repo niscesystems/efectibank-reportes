@@ -4,11 +4,12 @@
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
 	EST_COLOR,
 	esVacio,
 	FICHA_COMUNES,
+	LABELS,
 	type TareaVista,
 } from "#/lib/balas";
 import { type Ficha as DatosFicha, obtenerFicha } from "#/server/balas";
@@ -31,6 +32,13 @@ const HITOS = [
 	["fecha_fin_qa", "Fin QA"],
 	["fecha_fin_uat", "Fin UAT"],
 	["fecha_produccion", "Producción"],
+] as const;
+
+// Fechas pedidas o estimadas: van bajo el recorrido porque no son un paso.
+const PREVISTAS = [
+	"fecha_requerida",
+	"fecha_tentativa_ti",
+	"fecha_tentativa_producción",
 ] as const;
 
 const valor = (v: string) => (esVacio(v) ? "—" : v);
@@ -112,6 +120,7 @@ function Ficha({
 	// Fechas que permite su rol: las otras llegan vacías y no se muestran.
 	const fechas: readonly string[] = useFechas();
 	const hitos = HITOS.filter(([c]) => fechas.includes(c));
+	const previstas = PREVISTAS.filter((c) => fechas.includes(c));
 	const dialogo = useRef<HTMLDialogElement>(null);
 	const cerrar = () =>
 		navigate({
@@ -280,10 +289,14 @@ function Ficha({
 											})}
 										</ol>
 									) : null}
-									{fechas.includes("fecha_tentativa_producción") ? (
+									{previstas.length ? (
 										<p className="fx-tent">
-											Fecha tentativa de producción:{" "}
-											<b>{valor(r.fecha_tentativa_producción)}</b>
+											{previstas.map((c, i) => (
+												<Fragment key={c}>
+													{i ? " · " : null}
+													{LABELS[c]}: <b>{valor(r[c])}</b>
+												</Fragment>
+											))}
 										</p>
 									) : null}
 

@@ -1,16 +1,14 @@
 // Pestaña "Detalle de solicitudes" (port de filtros.js de la web original):
-// titular, columnas visibles, fechas en el reporte y la tabla con sus tareas.
+// titular, columnas visibles y la tabla con sus tareas.
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
-	COLS,
 	type Col,
 	colsDeTabla,
 	colsPermitidas,
 	columnasVisibles,
 	esVacio,
 	type Filtros,
-	fCorto,
 	filtroTexto,
 	fmt,
 	type InfoTareas,
@@ -76,15 +74,6 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 					permitidas={colsPermitidas(fechas)}
 					setCols={setCols}
 				/>
-				{/* Sin ninguna fecha permitida, la barra no aparece. */}
-				{fechas.length ? (
-					<FechasReporte
-						visibles={visibles}
-						fechas={fechas}
-						filtros={filtros}
-						setCols={setCols}
-					/>
-				) : null}
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
 					<table className="rp-table">
@@ -660,112 +649,6 @@ export function Columnas({
 					</>
 				) : null}
 			</div>
-		</div>
-	);
-}
-
-// "Fechas en el reporte": muestra u oculta las columnas de fecha.
-// Solo con las fechas que permite su rol (`fechas`).
-function FechasReporte({
-	visibles,
-	fechas,
-	filtros,
-	setCols,
-}: {
-	visibles: Col[];
-	fechas: Col[];
-	filtros: Filtros;
-	setCols: (cols: string[]) => void;
-}) {
-	const vis = new Set<string>(visibles);
-	const onF = fechas.filter((c) => vis.has(c));
-	const setFechas = (keep: Set<string>) => {
-		const s = new Set<string>(visibles);
-		for (const c of fechas) {
-			if (keep.has(c)) s.add(c);
-			else s.delete(c);
-		}
-		const next = COLS.filter((k) => s.has(k));
-		setCols(colsDeTabla(next).length ? next : ["id_solicitud", ...next]);
-	};
-	const ocultas = Object.entries(filtros.colf)
-		.filter(
-			([c, v]) =>
-				c.startsWith("fecha") &&
-				(Array.isArray(v) ? v.length : true) &&
-				!vis.has(c),
-		)
-		.map(([c]) => fCorto(c));
-	const hitos = fechas.filter((c) =>
-		["fecha_tentativa_producción", "fecha_produccion"].includes(c),
-	);
-	return (
-		// biome-ignore lint/a11y/useSemanticElements: mismo marcado que la web original (un fieldset cambia el diseño)
-		<div
-			className="rp-fechas"
-			id="fechas-reporte"
-			role="group"
-			aria-label="Fechas en el reporte"
-		>
-			<span className="k">Fechas en el reporte:</span>
-			{fechas.map((c) => {
-				const on = vis.has(c);
-				return (
-					<button
-						key={c}
-						type="button"
-						className={`rp-fch${on ? " on" : ""}`}
-						aria-pressed={on}
-						title={`${on ? "Ocultar" : "Mostrar"} “${lbl(c)}” en la tabla y en el Excel`}
-						onClick={() => {
-							const s = new Set<string>(onF);
-							if (on) s.delete(c);
-							else s.add(c);
-							setFechas(s);
-						}}
-					>
-						{fCorto(c)}
-					</button>
-				);
-			})}
-			<span className="pre">
-				<span className="k2">Atajos:</span>
-				{(
-					[
-						["Hitos clave", hitos],
-						["Ciclo completo", fechas],
-						["Ninguna", []],
-					] as [string, readonly string[]][]
-				)
-					// Un atajo que se queda sin fechas permitidas no se ofrece, ni
-					// "Hitos clave" si su rol solo ve esas (sería "Ciclo completo").
-					.filter(
-						([t, cs]) =>
-							t === "Ninguna" ||
-							(cs.length &&
-								!(t === "Hitos clave" && cs.length === fechas.length)),
-					)
-					.map(([t, cs]) => {
-						const sel = cs.length === onF.length && cs.every((k) => vis.has(k));
-						return (
-							<button
-								key={t}
-								type="button"
-								className={`rp-link${sel ? " sel" : ""}`}
-								aria-pressed={sel}
-								onClick={() => setFechas(new Set(cs))}
-							>
-								{t}
-							</button>
-						);
-					})}
-			</span>
-			{ocultas.length ? (
-				<p className="nota">
-					El filtro de {ocultas.join(" y ")} sigue aplicado aunque la columna
-					esté oculta.
-				</p>
-			) : null}
 		</div>
 	);
 }

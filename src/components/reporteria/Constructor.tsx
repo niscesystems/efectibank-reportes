@@ -60,6 +60,8 @@ type Predef = {
 const OCULTAS_INICIATIVAS: readonly Col[] = [
 	"resumen_solicitud",
 	"fecha_ultimo_ingreso",
+	"fecha_requerida",
+	"fecha_tentativa_ti",
 	"fecha_inicio_desarrollo",
 	"fecha_fin_desarrollo",
 	"fecha_fin_qa",
@@ -104,12 +106,14 @@ const PREDEF: Record<
 > = {
 	produccion: {
 		t: "Reportes Producción",
-		d: "Solicitudes con fecha de producción (columna P) en el mes actual o fecha tentativa de producción (columna K) en el mes actual o el siguiente, salvo que cambies las fechas en el panel de filtros. Se muestran con las columnas elegidas en Columnas visibles.",
+		d: "Solicitudes con fecha de producción (columna S) en el mes actual o fecha tentativa de producción (columna L) en el mes actual o el siguiente, salvo que cambies las fechas en el panel de filtros. Se muestran con las columnas elegidas en Columnas visibles.",
 		dOculta: true,
 		// A pedido del dueño (2026-12-28).
 		ocultas: [
 			"resumen_solicitud",
 			"fecha_ultimo_ingreso",
+			"fecha_requerida",
+			"fecha_tentativa_ti",
 			"fecha_inicio_desarrollo",
 			"fecha_fin_desarrollo",
 			"fecha_fin_qa",

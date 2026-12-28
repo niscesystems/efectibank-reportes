@@ -18,6 +18,8 @@ export type RegistroExcel = {
 	negocio: string | null;
 	usuario: string | null;
 	estado: string | null;
+	fechaRequerida: string | null;
+	fechaTentativaTi: string | null;
 	fechaTentativaProduccion: string | null;
 	fechaInicioDesarrollo: string | null;
 	fechaFinDesarrollo: string | null;
@@ -82,6 +84,8 @@ const COLUMNAS_REGISTRO: Record<string, keyof RegistroExcel> = {
 	negocio: "negocio",
 	usuario: "usuario",
 	estado: "estado",
+	fecha_requerida: "fechaRequerida",
+	fecha_tentativa_ti: "fechaTentativaTi",
 	fecha_tentativa_producción: "fechaTentativaProduccion",
 	fecha_tentativa_produccion: "fechaTentativaProduccion",
 	fecha_inicio_desarrollo: "fechaInicioDesarrollo",
@@ -296,6 +300,12 @@ function leerRegistros(libro: Workbook, observaciones: Observacion[]) {
 				negocio: celda(v.negocio),
 				usuario: celda(v.usuario),
 				estado: celda(v.estado),
+				fechaRequerida: fecha(v.fechaRequerida, "fecha_requerida", avisar),
+				fechaTentativaTi: fecha(
+					v.fechaTentativaTi,
+					"fecha_tentativa_ti",
+					avisar,
+				),
 				fechaTentativaProduccion: fecha(
 					v.fechaTentativaProduccion,
 					"fecha_tentativa_produccion",
