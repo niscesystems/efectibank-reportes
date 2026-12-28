@@ -30,6 +30,8 @@ export const NOMBRE_ROL: Record<Rol, string> = {
 // no cambian, porque los usan permisos_rol y los enlaces guardados.
 export const PESTANAS = [
 	{ id: "detalle", to: "/", t: "Solicitudes" },
+	// Copia de Solicitudes (a pedido del dueño, 2026-12-28).
+	{ id: "gerencia", to: "/gerencia", t: "Vista Gerencia" },
 	{ id: "resumen", to: "/resumen", t: "Resumen" },
 	{ id: "constructor", to: "/constructor", t: "Reportes" },
 	{ id: "tareas", to: "/tareas", t: "Tareas" },

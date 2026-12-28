@@ -570,7 +570,7 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 			},
 			`el lector ${ve ? "ahora ve" : "ya no ve"} ${p.t}.`,
 		);
-	// Una fecha, o todas (Todas · Ninguna van con las siete, aunque esta página
+	// Una fecha, o todas (Todas · Ninguna van con todas, aunque esta página
 	// ya las muestre así).
 	const cambiarFechas = (cuales: readonly Col[], ve: boolean, hecho: string) =>
 		aplicar(

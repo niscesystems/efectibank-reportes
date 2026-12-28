@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Database } from "#/db";
 import { cargas, glosario, registros, tareas } from "#/db/schema";
 import {
+	aIso,
 	type Col,
 	type Colf,
 	esVacio,
@@ -23,6 +24,8 @@ import {
 	nFiltrosTareas,
 	ordenar,
 	ordenarTareas,
+	pagSchema,
+	perSchema,
 	SEG_FLAGS,
 	SEGS,
 	sinFechasOcultas,
@@ -50,7 +53,7 @@ const siNo = (b: boolean | null, vacio = "-") =>
 // Permiso "Fechas en el reporte": las fechas que el usuario no tiene quedan
 // vacías en cada fila (tabla, Excel y ficha), y los filtros y el orden sobre
 // ellas se ignoran. Así no aparecen aunque se pidan escribiendo la URL.
-function conFechasDe<F extends Pick<Filtros, "colf" | "ord">>(
+function conFechasDe<F extends Pick<Filtros, "colf" | "ord" | "per">>(
 	usuario: Usuario,
 	filas: Fila[],
 	f: F,
@@ -269,6 +272,7 @@ export function panel(filas: Fila[], f: Filtros) {
 
 // --- Detalle de solicitudes ----------------------------------------------------
 
+// Filas por página de la tabla.
 export const LIMITE = 300;
 
 export type FilaDetalle = Fila & {
@@ -287,7 +291,11 @@ export type Detalle = Marco & {
 	prd: number;
 	pre: number;
 	sin: number;
+	// Las de la página pedida (LIMITE por página).
 	filas: FilaDetalle[];
+	pagina: number;
+	// Con un periodo puesto: los que cumplen lo demás pero no tienen esa fecha.
+	sinFechaPeriodo: number;
 	// Estado → descripción de la hoja Glosario, para el (i) junto al estado.
 	glosario: Record<string, string>;
 };
@@ -309,17 +317,19 @@ function porEstado(vista: Fila[]) {
 		.sort((a, b) => b.n - a.n);
 }
 
-// Detalle y Constructor piden las mismas filas, pero cada uno dice desde qué
+// Detalle, su copia (Vista Gerencia) y Constructor piden las mismas filas, pero cada uno dice desde qué
 // pestaña las pide y el servidor comprueba esa: si su rol no la tiene, redirige
 // a la primera que sí (aunque tenga la otra).
 const detalleSchema = filtrosSchema.extend({
-	desde: z.enum(["detalle", "constructor"]),
+	desde: z.enum(["detalle", "gerencia", "constructor"]),
+	pag: pagSchema,
+	per: perSchema,
 });
 
 export const obtenerDetalle = createServerFn({ method: "GET" })
 	.validator(detalleSchema)
 	.handler(
-		async ({ data: { desde, ...pedido } }): Promise<Detalle> =>
+		async ({ data: { desde, pag, ...pedido } }): Promise<Detalle> =>
 			conSesion({ pestana: desde }, async (db, yo) => {
 				const [hoja, glo] = await Promise.all([
 					datosHoja(db),
@@ -333,6 +343,17 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 				const { ts, carga } = hoja;
 				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
 				const vista = ordenar(filtrar(filas, f), f.ord);
+				// Una página que ya no existe (enlace viejo) muestra la última.
+				const pagina = Math.min(
+					pag ?? 1,
+					Math.max(1, Math.ceil(vista.length / LIMITE)),
+				);
+				const { per } = f;
+				const sinFechaPeriodo = per
+					? filtrar(filas, { ...f, per: undefined }).filter(
+							(r) => !aIso(r[per.c]),
+						).length
+					: 0;
 				const est = porEstado(vista);
 				const n = (e: string) => est.find((x) => x.estado === e)?.n ?? 0;
 				return {
@@ -344,8 +365,10 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 					prd: n("Producción"),
 					pre: n("Pre-Producción"),
 					sin: n("Sin estado"),
+					pagina,
+					sinFechaPeriodo,
 					filas: vista
-						.slice(0, LIMITE)
+						.slice((pagina - 1) * LIMITE, pagina * LIMITE)
 						.map((r) => ({ ...r, info: ts.porFila.get(r.fila) ?? null })),
 					glosario: Object.fromEntries(
 						glo
@@ -369,10 +392,11 @@ const CAMPOS_RESUMEN = [
 ] as const satisfies readonly Col[];
 
 const excelSchema = filtrosSchema.extend({
-	desde: z.enum(["detalle", "resumen", "constructor"]),
+	desde: z.enum(["detalle", "gerencia", "resumen", "constructor"]),
+	per: perSchema,
 });
 
-// Todas las filas de la vista (no solo las 300 de la tabla), para Descargar Excel.
+// Todas las filas de la vista (no solo la página de la tabla), para Descargar Excel.
 export const obtenerFilasExcel = createServerFn({ method: "GET" })
 	.validator(excelSchema)
 	.handler(
@@ -403,7 +427,7 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 	.handler(
 		async ({ data: sol }): Promise<Ficha> =>
 			conSesion(
-				{ pestana: ["detalle", "constructor", "tareas"] },
+				{ pestana: ["detalle", "gerencia", "constructor", "tareas"] },
 				async (db, yo) => {
 					const hoja = await datosHoja(db);
 					const { ts } = hoja;

@@ -34,11 +34,12 @@ export const Route = createFileRoute("/_sesion/constructor")({
 			});
 	},
 	// El reporte elegido y las columnas visibles no cambian las filas.
-	loaderDeps: ({ search: { q, colf, fechaop, ord } }) => ({
+	loaderDeps: ({ search: { q, colf, fechaop, ord, pag } }) => ({
 		q,
 		colf,
 		fechaop,
 		ord,
+		pag,
 	}),
 	loader: ({ deps }) =>
 		obtenerDetalle({ data: { ...deps, desde: "constructor" } }),
@@ -49,7 +50,13 @@ export const Route = createFileRoute("/_sesion/constructor")({
 });
 
 function PaginaConstructor() {
-	const { cols: _cols, rcols: cols, rep, ...pedido } = Route.useSearch();
+	const {
+		cols: _cols,
+		rcols: cols,
+		vcols: _vcols,
+		rep,
+		...pedido
+	} = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	const guardados = useGuardados();

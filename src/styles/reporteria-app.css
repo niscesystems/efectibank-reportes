@@ -762,6 +762,178 @@ body {
 	}
 }
 
+/* --- Páginas de la tabla ------------------------------------------------------ */
+.rp .pg {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+}
+.rp .pg .rp-pill {
+	justify-content: center;
+	min-width: 40px;
+}
+.rp .pg .rp-pill[aria-disabled="true"] {
+	opacity: 0.5;
+	cursor: default;
+	border-color: var(--line);
+}
+
+/* --- Vista Gerencia: el buscador va arriba del título y no en el panel, que
+   empieza oculto (a pedido del dueño, 2026-12-28) --------------------------- */
+.rp .rp-buscar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 8px 16px;
+}
+.rp .rp-buscar .rp-row {
+	flex: 0 1 460px;
+	min-width: 0;
+}
+.rp .rp-buscar .rp-filters {
+	min-height: 40px;
+}
+/* Periodo: la fecha que se mira, atajos y rango. */
+.rp .pe,
+.rp .pe-rango {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.rp .pe-nota,
+.rp .pe-rango {
+	font-size: 13px;
+	color: var(--label);
+}
+.rp .pe-rango input {
+	box-sizing: border-box;
+	width: 146px;
+	height: 36px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--navy);
+	font: inherit;
+}
+.rp .pe-nota {
+	flex-basis: 100%;
+	margin: 0;
+}
+.rp .pe-col {
+	height: 36px;
+	max-width: 100%;
+	padding: 0 10px;
+	border: 1px solid var(--navy);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--navy);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+/* Filtro por estado: el recorrido en flechas y los estados fuera de él. */
+.rp .rc {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+.rp .rc-scroll {
+	overflow-x: auto;
+}
+.rp .rc-ruta {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(124px, 1fr));
+	gap: 4px;
+}
+.rp .rc-paso,
+.rp .rc-est {
+	border: 0;
+	background: #d3efc6;
+	color: var(--navy);
+	cursor: pointer;
+	font-weight: 500;
+}
+.rp .rc-paso:hover,
+.rp .rc-est:hover {
+	background: #bbe3a8;
+}
+.rp .rc-paso[aria-pressed="true"],
+.rp .rc-est[aria-pressed="true"] {
+	background: #00794f;
+	color: #fff;
+}
+.rp .rc-paso {
+	display: flex;
+	flex-direction: column-reverse;
+	justify-content: center;
+	align-items: flex-start;
+	height: 68px;
+	padding: 0 14px 0 24px;
+	font-size: 12px;
+	line-height: 1.25;
+	text-align: left;
+	clip-path: polygon(
+		0 0,
+		calc(100% - 12px) 0,
+		100% 50%,
+		calc(100% - 12px) 100%,
+		0 100%,
+		12px 50%
+	);
+}
+.rp .rc-paso b {
+	font-size: 20px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+/* El recorte de la flecha taparía el contorno normal del foco. */
+.rp .rc-paso:focus-visible {
+	outline: none;
+}
+.rp .rc-paso:focus-visible .rc-e {
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 3px;
+}
+.rp .rc-fila,
+.rp .rc-fuera {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.rp .rc-fila {
+	gap: 8px 16px;
+}
+.rp .rc-fuera > span {
+	font-size: 13px;
+	color: var(--label);
+}
+.rp .rc-est {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 12px;
+	border-radius: 8px;
+	font-size: 13px;
+	white-space: nowrap;
+}
+.rp .rc-est b {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+/* Sin el buscador encima, la segmentación es lo primero del panel. */
+.rp .rp-wrap.sin-buscar > .sg {
+	padding-top: 0;
+	border-top: 0;
+}
+
 /* --- Cuenta: menú del usuario, login, Mi perfil y Usuarios ------------------
    No están en el original: se arman con sus tokens, pills, tarjetas y tablas. */
 .rp .cu-menu {
@@ -1385,4 +1557,162 @@ body {
 	text-align: left;
 	font-size: 13px;
 	color: var(--label);
+}
+
+/* --- Cabecera que se contrae a una línea (a pedido del dueño, 2026-12-28) -----
+   La flecha (Cabecera.tsx) pone la clase cab-min en <html>. Contraída, las tres
+   filas pasan a ser una: logo, pestañas, Filtros, Descargar Excel como ícono, la
+   cuenta y la flecha. Sin un Excel cargado (bp-vacio) no se contrae: ahí no
+   están las pestañas ni la flecha. */
+.rp .cab-tg {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	margin-left: auto;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	border-radius: 999px;
+	background: transparent;
+	color: #fff;
+	cursor: pointer;
+}
+.rp .cab-tg:hover,
+.rp .cab-tg:focus-visible {
+	border-color: #fff;
+	outline-color: #fff;
+}
+.rp .cab-tg svg {
+	display: block;
+	transform: rotate(180deg);
+}
+.cab-min .rp .cab-tg svg {
+	transform: none;
+}
+/* El espacio de abajo pasa de las pestañas a la fila: en celular, Filtros y la
+   flecha bajan a otra línea y quedaban pegados al borde. */
+.rp .cab .rp-tabsrow {
+	column-gap: 10px;
+	padding-bottom: 18px;
+}
+.rp .cab .rp-tabs {
+	padding-bottom: 0;
+}
+.cab-min .rp:not(.bp-vacio) .cab > .rp-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 10px;
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+.cab-min
+	.rp:not(.bp-vacio)
+	.cab
+	:is(.rp-top, .rp-title, .rp-dl, .rp-dl-btns, .rp-tabsrow) {
+	display: contents;
+}
+/* El título y el archivo cargado siguen para lectores de pantalla y Claude en
+   Chrome. */
+.cab-min .rp:not(.bp-vacio) .cab :is(.rp-src, .rp-title > div:first-child) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.cab-min .rp:not(.bp-vacio) .cab :is(.rp-cargar, .cu-nom) {
+	display: none;
+}
+.cab-min .rp:not(.bp-vacio) .cab .rp-logo {
+	padding: 7px 10px;
+}
+.cab-min .rp:not(.bp-vacio) .cab .rp-logo img {
+	height: 20px;
+}
+/* El margen negativo compensa el espacio que necesita el borde de foco. */
+.cab-min .rp:not(.bp-vacio) .cab .rp-tabs {
+	order: 1;
+	flex: 1 1 0;
+	flex-wrap: nowrap;
+	min-width: 0;
+	margin: -5px;
+	padding: 5px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.cab-min .rp:not(.bp-vacio) .cab .rp-ftog {
+	order: 2;
+	margin-left: 0;
+}
+.cab-min .rp:not(.bp-vacio) .cab #descargar {
+	order: 3;
+	flex: none;
+	justify-content: center;
+	width: 36px;
+	padding: 0;
+	gap: 0;
+	font-size: 0;
+}
+.cab-min .rp:not(.bp-vacio) .cab .cu-menu {
+	order: 4;
+}
+.cab-min .rp:not(.bp-vacio) .cab .cu-yo {
+	padding: 0 3px;
+}
+.cab-min .rp:not(.bp-vacio) .cab .cab-tg {
+	order: 5;
+	margin-left: 0;
+}
+/* Los avisos (cargar y descargar) van en una línea debajo, solo si hay. */
+.cab-min .rp:not(.bp-vacio) .cab .rp-dl small {
+	order: 6;
+	flex: 1 0 100%;
+	min-height: 0;
+	margin-top: 6px;
+	overflow-wrap: anywhere;
+	text-align: right;
+}
+.cab-min .rp:not(.bp-vacio) .cab .rp-dl small:empty {
+	display: none;
+}
+/* Para que las pestañas entren en la línea: primero sale el logo y se
+   estrechan; en pantallas chicas queda solo la pestaña abierta (Mi perfil y
+   Usuarios no tienen, y conservan el logo). */
+@media (max-width: 1149px) {
+	.cab-min .rp:not(.bp-vacio) .cab:has(.rp-tabs .on) .rp-logo {
+		display: none;
+	}
+	.cab-min .rp:not(.bp-vacio) .cab .rp-tabs .rp-pill {
+		padding: 0 10px;
+		font-size: 13px;
+	}
+}
+@media (max-width: 899px) {
+	.cab-min .rp:not(.bp-vacio) .cab .rp-tabs .rp-pill:not(.on) {
+		display: none;
+	}
+	.cab-min .rp:not(.bp-vacio) .cab .rp-tabs .rp-pill.on {
+		display: block;
+		padding: 0 14px;
+		overflow: hidden;
+		font-size: 14px;
+		line-height: 36px;
+		text-overflow: ellipsis;
+	}
+}
+@media (max-width: 480px) {
+	.cab-min .rp:not(.bp-vacio) .cab > .rp-wrap {
+		column-gap: 6px;
+	}
+	.cab-min .rp:not(.bp-vacio) .cab .rp-ftog,
+	.cab-min .rp:not(.bp-vacio) .cab .rp-tabs .rp-pill.on {
+		padding: 0 10px;
+	}
+	.cab-min .rp:not(.bp-vacio) .cab:has(.rp-tabs .on) .cu-menu {
+		display: none;
+	}
 }

@@ -1,4 +1,5 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { RecordarCabecera } from "#/components/reporteria/Cabecera";
 
 import reporteriaCss from "../styles/reporteria.css?url";
 import reporteriaAppCss from "../styles/reporteria-app.css?url";
@@ -25,11 +26,13 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
 	return (
-		<html lang="es">
+		// RecordarCabecera puede agregarle una clase antes de que React la revise.
+		<html lang="es" suppressHydrationWarning>
 			<head>
 				<HeadContent />
 			</head>
 			<body>
+				<RecordarCabecera />
 				<a href="#contenido" className="saltar">
 					Saltar al contenido
 				</a>

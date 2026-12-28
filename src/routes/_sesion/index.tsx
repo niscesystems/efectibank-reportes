@@ -19,11 +19,12 @@ export const Route = createFileRoute("/_sesion/")({
 	validateSearch: busquedaSchema,
 	search: { middlewares: [stripSearchParams(porDefecto)] },
 	// Mostrar u ocultar columnas no vuelve a pedir datos.
-	loaderDeps: ({ search: { q, colf, fechaop, ord } }) => ({
+	loaderDeps: ({ search: { q, colf, fechaop, ord, pag } }) => ({
 		q,
 		colf,
 		fechaop,
 		ord,
+		pag,
 	}),
 	loader: ({ deps }) => obtenerDetalle({ data: { ...deps, desde: "detalle" } }),
 	head: () => ({
@@ -33,7 +34,13 @@ export const Route = createFileRoute("/_sesion/")({
 });
 
 function PaginaDetalle() {
-	const { cols, rcols: _rcols, rep: _rep, ...pedido } = Route.useSearch();
+	const {
+		cols,
+		rcols: _rcols,
+		vcols: _vcols,
+		rep: _rep,
+		...pedido
+	} = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	// Las fechas que no permite su rol tampoco van como columnas del Excel.
@@ -60,6 +67,7 @@ function PaginaDetalle() {
 			}}
 		>
 			<Detalle
+				titulo="Solicitudes"
 				datos={datos}
 				filtros={filtros}
 				cols={cols}

@@ -25,7 +25,7 @@ import {
 	sonPorDefecto,
 	WIDE,
 } from "#/lib/balas";
-import { type Detalle, type FilaDetalle, LIMITE } from "#/server/balas";
+import type { Detalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
 import { useFechas } from "./Cuenta";
@@ -39,6 +39,7 @@ import {
 } from "./Detalle";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
+import { Paginador, textoConteo } from "./Paginador";
 
 // --- Reportes predeterminados (no se editan ni se borran) -------------------------
 
@@ -391,10 +392,8 @@ export function Constructor({
 	const [rapido, setRapido] = useState({ msg: "", key: "" });
 
 	const partes = filtroTexto(filtros);
-	const n = datos.filtradas;
 	const conteo = verCols.length
-		? `Mostrando ${fmt(Math.min(n, LIMITE))} de ${fmt(n)} registros` +
-			(n > LIMITE ? " (el Excel descarga todos)" : "") +
+		? textoConteo(datos) +
 			(partes.length ? ` · Filtros: ${partes.join(" · ")}` : "") +
 			"."
 		: "";
@@ -440,7 +439,7 @@ export function Constructor({
 				<Rail
 					reporte={reporte}
 					lista={lista}
-					filas={n}
+					filas={datos.filtradas}
 					visibles={visibles}
 					actualizar={actualizar}
 					crear={(nombre) => guardarNuevo(nombre, visibles, "")}
@@ -533,6 +532,11 @@ export function Constructor({
 							/>
 						</table>
 					</div>
+					<Paginador
+						datos={datos}
+						tabla={tabla}
+						irA={(pag) => actualizar({ pag })}
+					/>
 				</div>
 			</div>
 		</section>

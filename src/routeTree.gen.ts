@@ -13,6 +13,7 @@ import { Route as SesionRouteRouteImport } from './routes/_sesion/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SesionIndexRouteImport } from './routes/_sesion/index'
 import { Route as SesionConstructorRouteImport } from './routes/_sesion/constructor'
+import { Route as SesionGerenciaRouteImport } from './routes/_sesion/gerencia'
 import { Route as SesionGlosarioRouteImport } from './routes/_sesion/glosario'
 import { Route as SesionPerfilRouteImport } from './routes/_sesion/perfil'
 import { Route as SesionResumenRouteImport } from './routes/_sesion/resumen'
@@ -36,6 +37,11 @@ const SesionIndexRoute = SesionIndexRouteImport.update({
 const SesionConstructorRoute = SesionConstructorRouteImport.update({
   id: '/constructor',
   path: '/constructor',
+  getParentRoute: () => SesionRouteRoute,
+} as any)
+const SesionGerenciaRoute = SesionGerenciaRouteImport.update({
+  id: '/gerencia',
+  path: '/gerencia',
   getParentRoute: () => SesionRouteRoute,
 } as any)
 const SesionGlosarioRoute = SesionGlosarioRouteImport.update({
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/': typeof SesionIndexRoute
   '/login': typeof LoginRoute
   '/constructor': typeof SesionConstructorRoute
+  '/gerencia': typeof SesionGerenciaRoute
   '/glosario': typeof SesionGlosarioRoute
   '/perfil': typeof SesionPerfilRoute
   '/resumen': typeof SesionResumenRoute
@@ -77,6 +84,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/constructor': typeof SesionConstructorRoute
+  '/gerencia': typeof SesionGerenciaRoute
   '/glosario': typeof SesionGlosarioRoute
   '/perfil': typeof SesionPerfilRoute
   '/resumen': typeof SesionResumenRoute
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/_sesion': typeof SesionRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/_sesion/constructor': typeof SesionConstructorRoute
+  '/_sesion/gerencia': typeof SesionGerenciaRoute
   '/_sesion/glosario': typeof SesionGlosarioRoute
   '/_sesion/perfil': typeof SesionPerfilRoute
   '/_sesion/resumen': typeof SesionResumenRoute
@@ -102,6 +111,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/constructor'
+    | '/gerencia'
     | '/glosario'
     | '/perfil'
     | '/resumen'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/constructor'
+    | '/gerencia'
     | '/glosario'
     | '/perfil'
     | '/resumen'
@@ -122,6 +133,7 @@ export interface FileRouteTypes {
     | '/_sesion'
     | '/login'
     | '/_sesion/constructor'
+    | '/_sesion/gerencia'
     | '/_sesion/glosario'
     | '/_sesion/perfil'
     | '/_sesion/resumen'
@@ -165,6 +177,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SesionConstructorRouteImport
       parentRoute: typeof SesionRouteRoute
     }
+    '/_sesion/gerencia': {
+      id: '/_sesion/gerencia'
+      path: '/gerencia'
+      fullPath: '/gerencia'
+      preLoaderRoute: typeof SesionGerenciaRouteImport
+      parentRoute: typeof SesionRouteRoute
+    }
     '/_sesion/glosario': {
       id: '/_sesion/glosario'
       path: '/glosario'
@@ -205,6 +224,7 @@ declare module '@tanstack/react-router' {
 
 interface SesionRouteRouteChildren {
   SesionConstructorRoute: typeof SesionConstructorRoute
+  SesionGerenciaRoute: typeof SesionGerenciaRoute
   SesionGlosarioRoute: typeof SesionGlosarioRoute
   SesionPerfilRoute: typeof SesionPerfilRoute
   SesionResumenRoute: typeof SesionResumenRoute
@@ -215,6 +235,7 @@ interface SesionRouteRouteChildren {
 
 const SesionRouteRouteChildren: SesionRouteRouteChildren = {
   SesionConstructorRoute: SesionConstructorRoute,
+  SesionGerenciaRoute: SesionGerenciaRoute,
   SesionGlosarioRoute: SesionGlosarioRoute,
   SesionPerfilRoute: SesionPerfilRoute,
   SesionResumenRoute: SesionResumenRoute,

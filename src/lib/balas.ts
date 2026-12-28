@@ -74,40 +74,6 @@ export const WIDE = new Set<string>([
 
 export const FECHAS_COLS = COLS.filter((c) => c.startsWith("fecha"));
 
-export const VISTAS: { t: string; c: Col[] | null }[] = [
-	{
-		t: "Gerencia",
-		c: [
-			"id_solicitud",
-			"dirigido",
-			"nombre_solicitud",
-			"usuario",
-			"estado",
-			"fecha_tentativa_producción",
-			"fecha_produccion",
-			"flag_comite",
-			"flag_requiere_comunicacion",
-		],
-	},
-	{
-		t: "Producción y comunicación",
-		c: [
-			"id_solicitud",
-			"dirigido",
-			"nombre_solicitud",
-			"area",
-			"negocio",
-			"usuario",
-			"estado",
-			"fecha_tentativa_producción",
-			"fecha_produccion",
-			"flag_requiere_comunicacion",
-			"responsable_comunicacion",
-		],
-	},
-	{ t: "Todas las columnas", c: null },
-];
-
 // Las que se ven al entrar (a pedido del dueño, 2026-12-28): hasta
 // Estado, Tareas, que es el ícono junto al nombre, la fecha tentativa de TI y la
 // de producción. Las demás empiezan ocultas y se activan en "Columnas visibles".
@@ -291,6 +257,9 @@ export const textoUrl = <T extends z.ZodType>(t: T) =>
 // propiedad del objeto de la fila y no un valor, y rompería el filtro.
 const esCol = (c: string): c is Col => (COLS as readonly string[]).includes(c);
 
+// Página de la tabla (sin él, la primera).
+export const pagSchema = z.number().int().min(1).optional().catch(undefined);
+
 export const filtrosSchema = z.object({
 	q: textoUrl(z.string()).default("").catch(""),
 	colf: z
@@ -309,14 +278,33 @@ export const filtrosSchema = z.object({
 		.default("")
 		.catch(""),
 });
-export type Filtros = z.infer<typeof filtrosSchema>;
+// Periodo de Vista Gerencia: la fecha que se mira y su rango. Sin a ni b ("Todo")
+// son todos los registros que tienen esa fecha (a pedido del dueño, 2026-12-28).
+// Aparte de colf porque siempre acota: no entra en el O / Y de las fechas del
+// panel, que pueden ser las mismas.
+export const COLS_PERIODO = [
+	"fecha_ultimo_ingreso",
+	"fecha_produccion",
+	"fecha_tentativa_producción",
+] as const satisfies readonly Col[];
+const diaIso = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/)
+	.optional()
+	.catch(undefined);
+export const perSchema = z
+	.object({ c: z.enum(COLS_PERIODO), a: diaIso, b: diaIso })
+	.optional()
+	.catch(undefined);
+export type Per = z.infer<typeof perSchema>;
+
+export type Filtros = z.infer<typeof filtrosSchema> & { per?: Per };
 
 // Sin los filtros y el orden sobre fechas que el usuario no puede ver (para que
 // no sirvan para deducirlas). El servidor lo aplica siempre.
-export function sinFechasOcultas<F extends Pick<Filtros, "colf" | "ord">>(
-	f: F,
-	fechas: readonly string[],
-): F {
+export function sinFechasOcultas<
+	F extends Pick<Filtros, "colf" | "ord" | "per">,
+>(f: F, fechas: readonly string[]): F {
 	const oculta = (c: string) => c.startsWith("fecha") && !fechas.includes(c);
 	return {
 		...f,
@@ -332,6 +320,7 @@ export function sinFechasOcultas<F extends Pick<Filtros, "colf" | "ord">>(
 				),
 		),
 		ord: oculta(f.ord.replace(/^-/, "")) ? "" : f.ord,
+		...(f.per && oculta(f.per.c) ? { per: undefined } : {}),
 	};
 }
 
@@ -447,9 +436,10 @@ export function condCompleta(cond: Cond | undefined) {
 // condiciones de fecha se combinan con O salvo que fechaop sea "y".
 export function filtrar(
 	filas: Fila[],
-	f: Pick<Filtros, "q" | "colf" | "fechaop">,
+	f: Pick<Filtros, "q" | "colf" | "fechaop" | "per">,
 	salvo?: string,
 ) {
+	const { per } = f;
 	const q = f.q.toLowerCase().trim();
 	const todas = Object.entries(f.colf).filter(
 		([c, cond]) => condActiva(cond) && c !== salvo,
@@ -467,6 +457,10 @@ export function filtrar(
 			)
 		)
 			return false;
+		if (per) {
+			const d = aIso(r[per.c]);
+			if (!d || (per.a && d < per.a) || (per.b && d > per.b)) return false;
+		}
 		if (!otras.every(([c, cond]) => cumple(c, cond, r[c as Col]))) return false;
 		if (!fechas.length) return true;
 		return y
@@ -591,12 +585,20 @@ export function filtroTexto(f: Filtros) {
 		parts.push(
 			f.fechaop === "y" ? "fechas: cumple todas" : "fechas: cumple cualquiera",
 		);
+	if (f.per) {
+		const { c, a, b } = f.per;
+		parts.push(
+			`periodo: ${lbl(c)}${a ? ` desde ${isoDMY(a)}` : ""}${b ? ` hasta ${isoDMY(b)}` : ""}${a || b ? "" : ", todas"}`,
+		);
+	}
 	if (f.ord) parts.push(ordenTxt(f.ord));
 	return parts;
 }
 
-export const nFiltros = (f: Pick<Filtros, "q" | "colf">) =>
-	Object.values(f.colf).filter(condCompleta).length + (f.q.trim() ? 1 : 0);
+export const nFiltros = (f: Pick<Filtros, "q" | "colf" | "per">) =>
+	Object.values(f.colf).filter(condCompleta).length +
+	(f.q.trim() ? 1 : 0) +
+	(f.per ? 1 : 0);
 
 // Atajos de fechas del panel, calculados con la fecha de hoy.
 export function atajos(hoy = new Date()): [string, string, string][] {
@@ -629,6 +631,21 @@ const mesDeHoy = (hoy: Date) =>
 	})
 		.format(hoy)
 		.slice(0, 7);
+
+// Atajos del Periodo de Vista Gerencia: [texto, desde, hasta]. "Últimos 2 meses"
+// son el mes pasado y el actual, completos.
+export function periodosRapidos(hoy = new Date()): [string, string, string][] {
+	const [y, m] = mesDeHoy(hoy).split("-").map(Number);
+	const dia = (mes: number, d: number) =>
+		new Date(Date.UTC(y, mes, d)).toISOString().slice(0, 10);
+	return [
+		["Todo", "", ""],
+		["Este mes", dia(m - 1, 1), dia(m, 0)],
+		["Últimos 2 meses", dia(m - 2, 1), dia(m, 0)],
+		["Este año", `${y}-01-01`, `${y}-12-31`],
+		["Año anterior", `${y - 1}-01-01`, `${y - 1}-12-31`],
+	];
+}
 
 function fechasDelMes(mes: string): Colf {
 	const [y, m] = mes.split("-").map(Number);

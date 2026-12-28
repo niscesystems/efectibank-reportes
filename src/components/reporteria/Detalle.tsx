@@ -1,5 +1,6 @@
 // Pestaña "Detalle de solicitudes" (port de filtros.js de la web original):
-// titular, columnas visibles y la tabla con sus tareas.
+// titular, columnas visibles y la tabla con sus tareas. La usan Solicitudes y su
+// copia, Vista Gerencia; `titulo` es el nombre de la pestaña.
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
@@ -15,37 +16,46 @@ import {
 	lbl,
 	sigOrden,
 	type TareaVista,
-	VISTAS,
 	WIDE,
 } from "#/lib/balas";
-import {
-	type Detalle as DatosDetalle,
-	type FilaDetalle,
-	LIMITE,
-} from "#/server/balas";
+import type { Detalle as DatosDetalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import { useFechas } from "./Cuenta";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
+import { Paginador, textoConteo } from "./Paginador";
 
 type Props = {
+	titulo: string;
+	// Lo que va arriba del título (Vista Gerencia: el buscador, que ahí no está en
+	// el panel).
+	buscador?: React.ReactNode;
+	// Lo que va bajo el título (Vista Gerencia: el filtro por estado).
+	estados?: React.ReactNode;
 	datos: DatosDetalle;
 	filtros: Filtros;
 	cols: string[] | undefined;
-	actualizar: (cambios: Partial<Filtros>) => void;
+	actualizar: (cambios: Partial<Filtros> & { pag?: number }) => void;
 	setCols: (cols: string[]) => void;
 };
 
-export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
+export function Detalle({
+	titulo,
+	buscador,
+	estados,
+	datos,
+	filtros,
+	cols,
+	actualizar,
+	setCols,
+}: Props) {
 	// Fechas que permite su rol: las demás no son columnas para él.
 	const fechas = useFechas();
 	const visibles = columnasVisibles(cols, fechas);
 	const tabla = useRef<HTMLDivElement>(null);
 	const partes = filtroTexto(filtros);
-	const n = datos.filtradas;
 	const conteo =
-		`Mostrando ${fmt(Math.min(n, LIMITE))} de ${fmt(n)} registros` +
-		(n > LIMITE ? " (el Excel descarga todos)" : "") +
+		textoConteo(datos) +
 		` · ${fmt(datos.hoja)} en la hoja` +
 		(partes.length ? ` · Filtros: ${partes.join(" · ")}` : "") +
 		".";
@@ -53,15 +63,21 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 	return (
 		<section id="detalle" role="tabpanel">
 			<div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-				<div>
-					<h2 className="rp-h2">Solicitudes</h2>
+				{buscador ? <search className="rp-buscar">{buscador}</search> : null}
+				{/* En Vista Gerencia el nombre ya se ve en su pestaña: aquí queda solo
+				    para lectores de pantalla (a pedido del dueño, 2026-12-28). */}
+				<div className={buscador ? "sr-only" : undefined}>
+					<h2 className="rp-h2">{titulo}</h2>
 					{/* El subtítulo y el titular no se ven (a pedido del dueño, 2026-12-24),
 					    pero quedan para lectores de pantalla y para Claude en Chrome. */}
 					<p className="sr-only">
-						Todas las columnas de la hoja Reqs_instalados_V1, con los filtros
-						del panel de la derecha.
+						Todas las columnas de la hoja Reqs_instalados_V1, con los filtros{" "}
+						{buscador
+							? "del botón Filtros y el buscador de arriba."
+							: "del panel de la derecha."}
 					</p>
 				</div>
+				{estados}
 				<p className="sr-only" id="titular">
 					Con los filtros actuales hay <b>{fmt(datos.unicas)}</b> solicitudes (
 					<b>{fmt(datos.filtradas)}</b> registros por equipo):{" "}
@@ -77,7 +93,9 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
 					<table className="rp-table">
-						<caption className="sr-only">Solicitudes: {conteo}</caption>
+						<caption className="sr-only">
+							{titulo}: {conteo}
+						</caption>
 						<thead>
 							<tr>
 								{colsDeTabla(visibles).map((k) => (
@@ -94,11 +112,21 @@ export function Detalle({ datos, filtros, cols, actualizar, setCols }: Props) {
 						</thead>
 						<Cuerpo
 							filas={datos.filas}
+							ayuda={
+								estados
+									? "Borra la búsqueda, amplía el periodo, usa “Quitar estados” o revisa el botón Filtros."
+									: "Usa “Limpiar filtros” para ver todas."
+							}
 							cols={visibles}
 							glosario={datos.glosario}
 						/>
 					</table>
 				</div>
+				<Paginador
+					datos={datos}
+					tabla={tabla}
+					irA={(pag) => actualizar({ pag })}
+				/>
 			</div>
 		</section>
 	);
@@ -152,10 +180,13 @@ const tTxt = (info: { n: number; pend: number }) =>
 
 function Cuerpo({
 	filas,
+	ayuda,
 	cols,
 	glosario,
 }: {
 	filas: FilaDetalle[];
+	// Cómo quitar los filtros cuando ninguna fila los cumple.
+	ayuda: string;
 	cols: Col[];
 	glosario: Record<string, string>;
 }) {
@@ -167,8 +198,7 @@ function Cuerpo({
 			<tbody>
 				<tr>
 					<td className="vacio" colSpan={tabla.length}>
-						Ninguna solicitud cumple estos filtros. Usa “Limpiar filtros” para
-						ver todas.
+						Ninguna solicitud cumple estos filtros. {ayuda}
 					</td>
 				</tr>
 			</tbody>
@@ -591,33 +621,25 @@ export function Columnas({
 			>
 				{pos ? (
 					<>
-						<h4>Vistas</h4>
+						{/* Sin las vistas Gerencia ni Producción y comunicación del original (a
+						    pedido del dueño, 2026-12-28). */}
 						<div className="rp-opts">
-							{VISTAS.map((v) => (
-								<button
-									key={v.t}
-									type="button"
-									className="rp-opt"
-									style={{
-										border: 0,
-										background: "none",
-										width: "100%",
-										textAlign: "left",
-										font: "inherit",
-										fontSize: 13,
-										color: "inherit",
-									}}
-									onClick={() =>
-										setCols(
-											v.c
-												? permitidas.filter((c) => v.c?.includes(c))
-												: [...permitidas],
-										)
-									}
-								>
-									{v.t}
-								</button>
-							))}
+							<button
+								type="button"
+								className="rp-opt"
+								style={{
+									border: 0,
+									background: "none",
+									width: "100%",
+									textAlign: "left",
+									font: "inherit",
+									fontSize: 13,
+									color: "inherit",
+								}}
+								onClick={() => setCols([...permitidas])}
+							>
+								Todas las columnas
+							</button>
 						</div>
 						<h4>Columnas</h4>
 						<div className="rp-opts">

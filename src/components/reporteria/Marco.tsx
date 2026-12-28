@@ -22,6 +22,7 @@ import {
 	compararExcel,
 } from "#/server/sincronizar";
 import { porDefecto } from "./busqueda";
+import { BotonCabecera, useCabeceraContraida } from "./Cabecera";
 import { MenuUsuario } from "./Cuenta";
 import { FichaAbierta } from "./Ficha";
 import { PanelFiltros } from "./PanelFiltros";
@@ -41,12 +42,33 @@ export const sinDefectos = (prev: Record<string, unknown>) =>
 			([k, v]) =>
 				v !== undefined &&
 				k !== "sol" &&
+				// Cada pestaña empieza en su primera página.
+				k !== "pag" &&
+				// El periodo es solo de Vista Gerencia.
+				k !== "per" &&
 				// La búsqueda y el resaltado del Glosario son solo de esa pestaña.
 				k !== "gq" &&
 				k !== "gsel" &&
 				!(k in DEFECTOS && JSON.stringify(v) === JSON.stringify(DEFECTOS[k])),
 		),
 	);
+
+type Aviso = { t: string; err?: boolean } | null;
+
+// Con la cabecera contraída, un aviso que ya terminó se va solo a los 10
+// segundos para no ocupar una línea; los errores se quedan. Es un temporizador y
+// no una animación, que se apaga en los equipos con los efectos desactivados.
+function useAvisoPasajero(
+	aviso: Aviso,
+	quitar: (a: null) => void,
+	activo: boolean,
+) {
+	useEffect(() => {
+		if (!activo || !aviso || aviso.err) return;
+		const t = setTimeout(() => quitar(null), 10_000);
+		return () => clearTimeout(t);
+	}, [aviso, quitar, activo]);
+}
 
 const ZONA = "America/Lima";
 function fuenteTxt(c: Carga) {
@@ -82,7 +104,7 @@ const IcoSubir = () => (
 // el modal Sincronizar muestra los cambios y los aplica si se confirma.
 function useCargarArchivo() {
 	const router = useRouter();
-	const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+	const [msg, setMsg] = useState<Aviso>(null);
 	const [ocupado, setOcupado] = useState(false);
 	const [revision, setRevision] = useState<Revision | null>(null);
 	// useServerFn: si la sesión venció, el servidor responde con un redirect a
@@ -173,7 +195,7 @@ function useCargarArchivo() {
 		setRevision(null);
 		setMsg({ t: "Carga cancelada: no se cambió nada." });
 	}, []);
-	return { cargar, msg, ocupado, revision, aplicar, cancelar };
+	return { cargar, msg, setMsg, ocupado, revision, aplicar, cancelar };
 }
 
 function textoAplicado(c: Aplicado, archivo: string, conTareas: boolean) {
@@ -219,9 +241,10 @@ function textoAplicado(c: Aplicado, archivo: string, conTareas: boolean) {
 }
 
 // En celular el panel es una hoja que sube desde abajo y empieza cerrada; en
-// escritorio se recuerda si la persona lo ocultó.
-function usePanel() {
-	const [abierto, setAbierto] = useState<boolean | null>(null);
+// escritorio se recuerda si la persona lo ocultó. Con `oculto` empieza siempre
+// cerrado, y abrirlo ahí no cambia lo que se recuerda para las otras pestañas.
+function usePanel(oculto: boolean) {
+	const [abierto, setAbierto] = useState<boolean | null>(oculto ? false : null);
 	const [movil, setMovil] = useState(false);
 	useEffect(() => {
 		const mq = window.matchMedia("(max-width: 999px)");
@@ -234,16 +257,16 @@ function usePanel() {
 		};
 		const aplicar = () => {
 			setMovil(mq.matches);
-			setAbierto(mq.matches ? false : pref() !== "0");
+			setAbierto(mq.matches || oculto ? false : pref() !== "0");
 		};
 		aplicar();
 		mq.addEventListener("change", aplicar);
 		return () => mq.removeEventListener("change", aplicar);
-	}, []);
+	}, [oculto]);
 	const alternar = () => {
 		const nuevo = !abierto;
 		setAbierto(nuevo);
-		if (!movil)
+		if (!movil && !oculto)
 			try {
 				localStorage.setItem("bp-filtros", nuevo ? "1" : "0");
 			} catch {
@@ -261,6 +284,7 @@ export function Marco({
 	lateral,
 	fuenteExcel,
 	sinPanel = false,
+	panelOculto = false,
 	children,
 }: {
 	pestana: Pestana;
@@ -274,41 +298,47 @@ export function Marco({
 	fuenteExcel?: () => Promise<FuenteLibro>;
 	// Sin panel de filtros ni "Descargar Excel" (pestaña Glosario).
 	sinPanel?: boolean;
+	// El panel empieza siempre oculto y sin el buscador, que la pestaña muestra
+	// aparte (Vista Gerencia, a pedido del dueño, 2026-12-28).
+	panelOculto?: boolean;
 	children: React.ReactNode;
 }) {
-	const { cargar, msg, ocupado, revision, aplicar, cancelar } =
+	const { cargar, msg, setMsg, ocupado, revision, aplicar, cancelar } =
 		useCargarArchivo();
 	// Solo un admin carga el Excel; el lector no ve el botón ni puede arrastrarlo.
 	const { usuario } = sesionApi.useLoaderData();
 	const admin = esAdmin(usuario.rol);
-	const panel = usePanel();
+	const panel = usePanel(panelOculto);
 	const input = useRef<HTMLInputElement>(null);
 	const raiz = useRef<HTMLDivElement>(null);
 	const hoja = useRef<HTMLElement>(null);
 	const toggle = useRef<HTMLButtonElement>(null);
-	const [dlMsg, setDlMsg] = useState("");
+	const [dlMsg, setDlMsg] = useState<Aviso>(null);
 	const [dlOcupado, setDlOcupado] = useState(false);
 	const descargar = async () => {
 		setDlOcupado(true);
-		setDlMsg("Preparando el reporte…");
+		setDlMsg({ t: "Preparando el reporte…" });
 		try {
 			const [src, { descargarLibro }] = await Promise.all([
 				fuenteExcel ? fuenteExcel() : Promise.reject(new Error("sin fuente")),
 				import("#/lib/excel/descargar"),
 			]);
-			setDlMsg(
-				descargarLibro(src, {
+			setDlMsg({
+				t: descargarLibro(src, {
 					filtros: filtroTexto(filtros),
 					archivo: datos.carga?.archivo ?? null,
 				}),
-			);
+			});
 		} catch {
-			setDlMsg("No se pudo generar el Excel.");
+			setDlMsg({ t: "No se pudo generar el Excel.", err: true });
 		} finally {
 			setDlOcupado(false);
 		}
 	};
 	const vacio = datos.hoja === 0;
+	const contraida = useCabeceraContraida();
+	useAvisoPasajero(msg, setMsg, contraida && !vacio && !ocupado);
+	useAvisoPasajero(dlMsg, setDlMsg, contraida && !vacio && !dlOcupado);
 
 	// Arrastrar el Excel a cualquier parte de la página
 	useEffect(() => {
@@ -361,13 +391,18 @@ export function Marco({
 	}, [movil, abierto, cerrar]);
 
 	const n = nFiltros(filtros);
+	// Los que están dentro del panel: en Vista Gerencia, sin la búsqueda ni el
+	// periodo, que van afuera.
+	const nPanel = panelOculto
+		? nFiltros({ ...filtros, q: "", per: undefined })
+		: n;
 	// Antes de hidratar (abierto === null) se asume escritorio: panel abierto.
 	const textoToggle =
 		panel.abierto !== false
 			? panel.movil
 				? "Cerrar filtros"
 				: "Ocultar filtros"
-			: `Filtros${n ? ` (${n})` : ""}`;
+			: `Filtros${nPanel ? ` (${nPanel})` : ""}`;
 	// Antes de saber si es celular, el CSS de reporteria-app.css oculta la hoja.
 	const shell = `rp-shell${sinPanel || panel.abierto === false ? " sin-filtros" : ""}${!sinPanel && panel.abierto === null ? " ft-auto" : ""}`;
 
@@ -385,7 +420,7 @@ export function Marco({
 
 	return (
 		<div className={`rp${vacio ? " bp-vacio" : ""}`} ref={raiz}>
-			<header className="rp-head" id="encabezado">
+			<header className="rp-head cab" id="encabezado">
 				<div className="rp-wrap">
 					<div className="rp-top">
 						<div className="rp-logo">
@@ -444,6 +479,8 @@ export function Marco({
 										type="button"
 										className="rp-pill"
 										id="descargar"
+										// Contraída la cabecera, el botón es solo el ícono.
+										title={contraida ? "Descargar Excel" : undefined}
 										disabled={dlOcupado}
 										onClick={descargar}
 									>
@@ -474,7 +511,7 @@ export function Marco({
 								{msg?.t ?? ""}
 							</small>
 							<small id="dl-msg" aria-live="polite">
-								{dlMsg}
+								{dlMsg?.t ?? ""}
 							</small>
 						</div>
 					</div>
@@ -531,6 +568,7 @@ export function Marco({
 								<span>{textoToggle}</span>
 							</button>
 						)}
+						<BotonCabecera />
 					</div>
 				</div>
 			</header>
@@ -551,6 +589,7 @@ export function Marco({
 								segmentos={datos.segmentos ?? []}
 								filtradas={datos.filtradas ?? 0}
 								actualizar={actualizar}
+								sinBuscador={panelOculto}
 							/>
 						)}
 						<div className="rp-side-foot">
@@ -594,13 +633,7 @@ export function Marco({
 	);
 }
 
-function SinArchivo({
-	boton,
-	msg,
-}: {
-	boton: React.ReactNode;
-	msg: { t: string; err?: boolean } | null;
-}) {
+function SinArchivo({ boton, msg }: { boton: React.ReactNode; msg: Aviso }) {
 	return (
 		<section id="sin-archivo" className="rp-vacio" aria-labelledby="vacio-t">
 			<div className="rp-vacio-card">

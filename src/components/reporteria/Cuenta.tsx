@@ -9,6 +9,7 @@ import { useId, useRef } from "react";
 import type { Col } from "#/lib/balas";
 import { esAdmin, NOMBRE_ROL, PESTANAS, type Pestana } from "#/lib/cuenta";
 import { cerrarSesion } from "#/server/sesion";
+import { BotonCabecera } from "./Cabecera";
 import { sinDefectos } from "./Marco";
 
 const sesionApi = getRouteApi("/_sesion");
@@ -114,7 +115,7 @@ export function MarcoCuenta({
 	const { usuario } = sesionApi.useLoaderData();
 	return (
 		<div className="rp">
-			<header className="rp-head" id="encabezado">
+			<header className="rp-head cab" id="encabezado">
 				<div className="rp-wrap">
 					<div className="rp-top">
 						<div className="rp-logo">
@@ -149,6 +150,7 @@ export function MarcoCuenta({
 								),
 							)}
 						</nav>
+						<BotonCabecera />
 					</div>
 				</div>
 			</header>

@@ -1,6 +1,6 @@
 # Sistematización y Herramientas
 
-Reportería para gerencia sobre el Excel "balas de plata" de Efectibank: Solicitudes, Resumen, Reportes, Tareas y Glosario, con acceso por usuario (o correo) y contraseña. El Excel se carga desde el sitio con "Cargar Archivo" (solo administradores).
+Reportería para gerencia sobre el Excel "balas de plata" de Efectibank: Solicitudes, Vista Gerencia, Resumen, Reportes, Tareas y Glosario, con acceso por usuario (o correo) y contraseña. El Excel se carga desde el sitio con "Cargar Archivo" (solo administradores).
 
 TanStack Start sobre Cloudflare Workers (desplegado con SST) y Postgres en Neon con Drizzle. Las decisiones de diseño y el modelo de datos están en [CLAUDE.md](CLAUDE.md).
 

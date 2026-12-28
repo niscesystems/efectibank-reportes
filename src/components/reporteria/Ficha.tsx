@@ -66,9 +66,9 @@ export function EnlaceSol({ sol }: { sol: string }) {
 // al cargar otro archivo, para volver a pedirla.
 export function FichaAbierta({ version }: { version: string }) {
 	const { sol } = useSearch({ strict: false }) as { sol?: string };
-	// La ficha sale de los datos de Detalle, Constructor y Tareas: sin ninguna
-	// de esas pestañas no se pide (el servidor tampoco la daría).
-	const puede = usePuedeVer(["detalle", "constructor", "tareas"]);
+	// La ficha sale de los datos de Detalle, su copia, Constructor y Tareas: sin
+	// ninguna de esas pestañas no se pide (el servidor tampoco la daría).
+	const puede = usePuedeVer(["detalle", "gerencia", "constructor", "tareas"]);
 	// Con useServerFn, una sesión vencida lleva al login.
 	const pedir = useServerFn(obtenerFicha);
 	const [estado, setEstado] = useState<{

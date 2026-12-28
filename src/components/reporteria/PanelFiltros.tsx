@@ -39,23 +39,16 @@ export function PanelFiltros({
 	segmentos,
 	filtradas,
 	actualizar,
-}: Props) {
+	sinBuscador = false,
+}: Props & {
+	// La pestaña lo muestra fuera del panel (Vista Gerencia).
+	sinBuscador?: boolean;
+}) {
 	return (
-		<div className="rp-wrap" id="barra">
-			<div className="rp-row">
-				<Buscar q={filtros.q} onCambio={(q) => actualizar({ q })} />
-			</div>
-			<div className="rp-filters">
-				{Object.keys(filtros.colf).length || filtros.q ? (
-					<button
-						type="button"
-						className="rp-clear"
-						onClick={() => actualizar({ q: "", colf: {} })}
-					>
-						Limpiar filtros
-					</button>
-				) : null}
-			</div>
+		<div className={`rp-wrap${sinBuscador ? " sin-buscar" : ""}`} id="barra">
+			{sinBuscador ? null : (
+				<Buscador filtros={filtros} actualizar={actualizar} />
+			)}
 			<Segmentacion
 				filtros={filtros}
 				segmentos={segmentos}
@@ -66,9 +59,58 @@ export function PanelFiltros({
 	);
 }
 
+// Búsqueda y "Limpiar filtros" (quita también la búsqueda). Va al inicio del
+// panel; en Vista Gerencia, donde el panel empieza oculto, arriba del título y sin
+// "Limpiar filtros" (a pedido del dueño, 2026-12-28: ahí están "Quitar estados" y,
+// en el panel, "Borrar todas").
+export function Buscador({
+	filtros,
+	actualizar,
+	sinLimpiar = false,
+}: Pick<Props, "filtros" | "actualizar"> & { sinLimpiar?: boolean }) {
+	return (
+		<>
+			<div className="rp-row">
+				<Buscar
+					q={filtros.q}
+					onCambio={(q) => actualizar({ q })}
+					// En Vista Gerencia el texto no menciona el equipo (a pedido del
+					// dueño, 2026-12-28), aunque la búsqueda también lo mira.
+					ayuda={
+						sinLimpiar
+							? "Solicitud o nombre de la solicitud"
+							: "Solicitud, nombre de la solicitud o equipo"
+					}
+				/>
+			</div>
+			{sinLimpiar ? null : (
+				<div className="rp-filters">
+					{Object.keys(filtros.colf).length || filtros.q ? (
+						<button
+							type="button"
+							className="rp-clear"
+							onClick={() => actualizar({ q: "", colf: {} })}
+						>
+							Limpiar filtros
+						</button>
+					) : null}
+				</div>
+			)}
+		</>
+	);
+}
+
 // La búsqueda se aplica mientras se escribe, con una pausa corta para no pedir
 // datos en cada tecla.
-function Buscar({ q, onCambio }: { q: string; onCambio: (q: string) => void }) {
+function Buscar({
+	q,
+	onCambio,
+	ayuda,
+}: {
+	q: string;
+	onCambio: (q: string) => void;
+	ayuda: string;
+}) {
 	const [valor, setValor] = useState(q);
 	const enfocado = useRef(false);
 	useEffect(() => {
@@ -87,7 +129,7 @@ function Buscar({ q, onCambio }: { q: string; onCambio: (q: string) => void }) {
 			<input
 				id="f-q"
 				type="search"
-				placeholder="Solicitud, nombre de la solicitud o equipo"
+				placeholder={ayuda}
 				value={valor}
 				onChange={(e) => setValor(e.target.value)}
 				onFocus={() => {
