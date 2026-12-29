@@ -8,7 +8,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Transaccion } from "#/db";
-import { permisosRol, sesiones, usuarios } from "#/db/schema";
+import { permisosRol, permisosUsuario, sesiones, usuarios } from "#/db/schema";
 import { generarContrasena, hashContrasena } from "#/lib/contrasena";
 import {
 	cambiosPermisosSchema,
@@ -16,7 +16,9 @@ import {
 	type EstadoUsuario,
 	MIN_PESTANAS,
 	type Permisos,
+	type PermisosPropios,
 	permisosDe,
+	permisosUsuarioSchema,
 	type Rol,
 	type Usuario,
 	usuarioSchema,
@@ -34,6 +36,8 @@ export type FilaUsuario = {
 	creadoEn: string;
 	// Sesiones abiertas ahora (navegadores donde entró y no ha salido).
 	sesiones: number;
+	// Permisos propios, que mandan sobre los de su rol.
+	propios: PermisosPropios;
 };
 
 export const listarUsuarios = createServerFn({ method: "GET" }).handler(
@@ -52,6 +56,7 @@ export const listarUsuarios = createServerFn({ method: "GET" }).handler(
 					// Columnas con su tabla escritas a mano: drizzle las deja sin calificar y
 					// dentro de la subconsulta "id" sería el de sesiones.
 					sesiones: sql<number>`(select count(*)::int from sesiones s where s.usuario_id = "usuarios"."id" and s.expira_en > now())`,
+					propios: sql<PermisosPropios>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 				})
 				.from(usuarios)
 				// La cuenta maestra primero; después por nombre.
@@ -171,6 +176,12 @@ export const actualizarUsuario = createServerFn({ method: "POST" })
 					.where(eq(usuarios.id, id))
 					.returning({ id: usuarios.id });
 				if (!r.length) throw new Error("Ese usuario ya no existe.");
+				// Un administrador ve todo: sus permisos propios se quitan, y si vuelve
+				// a lector empieza con los del rol.
+				if (valores.rol !== "lector")
+					await tx
+						.delete(permisosUsuario)
+						.where(eq(permisosUsuario.usuarioId, id));
 				// Bloquear cierra sus sesiones.
 				if (valores.estado === "bloqueado")
 					await tx.delete(sesiones).where(eq(sesiones.usuarioId, id));
@@ -219,17 +230,46 @@ export const resetearContrasena = createServerFn({ method: "POST" })
 // (una fila por columna de fecha, "fecha:<columna>"), cada una con si la tiene o
 // no. El administrador y la cuenta maestra ven todo y no se configuran.
 
-async function permisosLector(db: Database | Transaccion): Promise<Permisos> {
-	const ocultas = await db
+async function ocultasLector(db: Database | Transaccion): Promise<string[]> {
+	const filas = await db
 		.select({ permiso: permisosRol.permiso })
 		.from(permisosRol)
 		.where(
 			and(eq(permisosRol.rol, "lector"), eq(permisosRol.permitido, false)),
 		);
-	return permisosDe(
-		"lector",
-		ocultas.map((o) => o.permiso),
-	);
+	return filas.map((o) => o.permiso);
+}
+
+async function permisosLector(db: Database | Transaccion): Promise<Permisos> {
+	return permisosDe("lector", await ocultasLector(db));
+}
+
+// Los permisos propios de cada lector que tiene alguno.
+async function propiosDeLectores(db: Transaccion) {
+	const filas = await db
+		.select({
+			id: usuarios.id,
+			nombre: usuarios.nombre,
+			apellido: usuarios.apellido,
+			permiso: permisosUsuario.permiso,
+			permitido: permisosUsuario.permitido,
+		})
+		.from(permisosUsuario)
+		.innerJoin(usuarios, eq(usuarios.id, permisosUsuario.usuarioId))
+		.where(eq(usuarios.rol, "lector"));
+	const lectores = new Map<
+		string,
+		{ nombre: string; propios: PermisosPropios }
+	>();
+	for (const f of filas) {
+		const l = lectores.get(f.id) ?? {
+			nombre: `${f.nombre} ${f.apellido}`,
+			propios: [],
+		};
+		l.propios.push({ permiso: f.permiso, permitido: f.permitido });
+		lectores.set(f.id, l);
+	}
+	return [...lectores.values()];
 }
 
 export const obtenerPermisos = createServerFn({ method: "GET" }).handler(
@@ -268,9 +308,84 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 					});
 				// Con lo que ya estaba guardado, tiene que quedarle alguna pestaña;
 				// si no, no se guarda nada.
-				const lector = await permisosLector(tx);
+				const ocultas = await ocultasLector(tx);
+				const lector = permisosDe("lector", ocultas);
 				if (!lector.pestanas.length) throw new Error(MIN_PESTANAS);
+				// Tampoco puede dejar sin pestañas a quien tiene permisos propios.
+				const sinNada = (await propiosDeLectores(tx)).filter(
+					(l) => !permisosDe("lector", ocultas, l.propios).pestanas.length,
+				);
+				if (sinNada.length)
+					throw new Error(
+						`No se guardó: por sus permisos propios se quedaría sin pestañas ${sinNada.map((l) => l.nombre).join(", ")}. Cámbialos primero en la lista de usuarios.`,
+					);
 				return { lector };
+			}),
+		),
+	);
+
+// --- Permisos de un usuario -------------------------------------------------------
+// Mandan sobre los del rol sin cambiarlo. Solo para lectores: un administrador
+// ve todo. Se guardan solo los que se tocaron; `permitido: null` quita el propio.
+export const guardarPermisosUsuario = createServerFn({ method: "POST" })
+	.validator(permisosUsuarioSchema)
+	.handler(async ({ data }) =>
+		conSesion("admin", (db) =>
+			db.transaction(async (tx) => {
+				// Bloquea la fila: dos administradores no guardan a la vez a la misma
+				// persona, ni le cambian el rol en medio.
+				const [u] = await tx
+					.select({ rol: usuarios.rol })
+					.from(usuarios)
+					.where(eq(usuarios.id, data.id))
+					.for("update");
+				if (!u) throw new Error("Ese usuario ya no existe.");
+				if (u.rol !== "lector")
+					throw new Error(
+						"Solo se personalizan los permisos de un lector: un administrador ve todo.",
+					);
+				const cambios = new Map(
+					data.cambios.map((c) => [c.permiso, c.permitido]),
+				);
+				const quitar: string[] = [];
+				const poner: (typeof permisosUsuario.$inferInsert)[] = [];
+				for (const [permiso, permitido] of cambios)
+					if (permitido === null) quitar.push(permiso);
+					else poner.push({ usuarioId: data.id, permiso, permitido });
+				if (quitar.length)
+					await tx
+						.delete(permisosUsuario)
+						.where(
+							and(
+								eq(permisosUsuario.usuarioId, data.id),
+								inArray(permisosUsuario.permiso, quitar),
+							),
+						);
+				if (poner.length)
+					await tx
+						.insert(permisosUsuario)
+						.values(poner)
+						.onConflictDoUpdate({
+							target: [permisosUsuario.usuarioId, permisosUsuario.permiso],
+							set: {
+								permitido: sql`excluded.permitido`,
+								actualizadoEn: sql`now()`,
+							},
+						});
+				const propios = await tx
+					.select({
+						permiso: permisosUsuario.permiso,
+						permitido: permisosUsuario.permitido,
+					})
+					.from(permisosUsuario)
+					.where(eq(permisosUsuario.usuarioId, data.id));
+				// Lanzar deshace la transacción: no se guarda nada.
+				if (
+					!permisosDe("lector", await ocultasLector(tx), propios).pestanas
+						.length
+				)
+					throw new Error(MIN_PESTANAS);
+				return { propios };
 			}),
 		),
 	);

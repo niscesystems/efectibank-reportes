@@ -46,17 +46,30 @@ export const permisoFecha = (c: string) => `fecha:${c}`;
 // Lo que ve cada rol: el administrador (y la cuenta maestra) siempre todo; el
 // lector, lo que marque un administrador. Un permiso sin fila guardada se tiene.
 // `ocultas`: los permisos guardados como no permitidos ("tareas", "fecha:…").
+// `propios`: los del usuario (permisos_usuario), que mandan sobre los del rol,
+// para quitar o para dar.
 export function permisosDe(
 	rol: Rol,
 	ocultas: readonly string[] = [],
+	propios: PermisosPropios = [],
 ): { pestanas: Pestana[]; fechas: Col[] } {
 	if (esAdmin(rol))
 		return { pestanas: [...IDS_PESTANA], fechas: [...FECHAS_PERMISO] };
+	const suyos = mapaPropios(propios);
+	const tiene = (permiso: string) =>
+		suyos.get(permiso) ?? !ocultas.includes(permiso);
 	return {
-		pestanas: IDS_PESTANA.filter((p) => !ocultas.includes(p)),
-		fechas: FECHAS_PERMISO.filter((c) => !ocultas.includes(permisoFecha(c))),
+		pestanas: IDS_PESTANA.filter((p) => tiene(p)),
+		fechas: FECHAS_PERMISO.filter((c) => tiene(permisoFecha(c))),
 	};
 }
+
+// Los permisos propios de un usuario. Lista y Map, nunca un objeto por clave:
+// hay un permiso que se llama "constructor" (Reportes) y {}["constructor"]
+// existe siempre.
+export type PermisosPropios = { permiso: string; permitido: boolean }[];
+export const mapaPropios = (propios: PermisosPropios) =>
+	new Map(propios.map((p) => [p.permiso, p.permitido]));
 
 // Las fechas pueden quedar en cero: entonces no ve ninguna.
 export type Permisos = { pestanas: Pestana[]; fechas: Col[] };
@@ -81,6 +94,20 @@ export const cambiosPermisosSchema = z.object({
 export type CambioPermiso = z.infer<
 	typeof cambiosPermisosSchema
 >["cambios"][number];
+
+// Permisos de un usuario: `null` quita el propio y vuelve a regir el del rol.
+export const permisosUsuarioSchema = z.object({
+	id: z.uuid(),
+	cambios: z
+		.array(
+			z.object({
+				permiso: z.enum(IDS_PERMISO),
+				permitido: z.boolean().nullable(),
+			}),
+		)
+		.min(1)
+		.max(IDS_PERMISO.length),
+});
 
 export type Usuario = {
 	id: string;

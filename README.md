@@ -52,7 +52,7 @@ Se entra con el **usuario** (por ejemplo `nestor.castillo`) o con el **correo**,
 
 - **Cuenta maestra** (`root`): el usuario `admin`. Hay una sola, puede todo y gestiona a todos. Nadie más la puede editar, bloquear ni resetear; su rol y estado no cambian.
 - **Administrador**: ve todo, carga el Excel y gestiona usuarios (menos la cuenta maestra).
-- **Lector**: ve las pestañas y fechas que marque un administrador en Permisos por rol (al final de Usuarios), la ficha y descarga Excel.
+- **Lector**: ve las pestañas y fechas que marque un administrador en Permisos por rol (al final de Usuarios) o solo para esa persona (enlace Permisos de la lista), la ficha y descarga Excel.
 
 | Script | Qué hace |
 |---|---|

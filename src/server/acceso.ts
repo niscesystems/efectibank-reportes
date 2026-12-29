@@ -18,6 +18,7 @@ import { hashToken } from "#/lib/contrasena";
 import {
 	esAdmin,
 	inicioDe,
+	type PermisosPropios,
 	type Pestana,
 	permisosDe,
 	SIN_PERMISO,
@@ -40,6 +41,8 @@ const columnasUsuario = {
 	ocultas: sql<
 		string[]
 	>`coalesce((select array_agg(p.permiso) from permisos_rol p where p.rol = "usuarios"."rol" and not p.permitido), '{}')`,
+	// Los propios del usuario, que mandan sobre los de su rol.
+	propios: sql<PermisosPropios>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 };
 
 export async function leerSesion(db: Database): Promise<Usuario | null> {
@@ -58,8 +61,8 @@ export async function leerSesion(db: Database): Promise<Usuario | null> {
 		)
 		.limit(1);
 	if (!u) return null;
-	const { ocultas, ...datos } = u;
-	return { ...datos, ...permisosDe(u.rol, ocultas) };
+	const { ocultas, propios, ...datos } = u;
+	return { ...datos, ...permisosDe(u.rol, ocultas, propios) };
 }
 
 // "lector": cualquier sesión; "admin": administrador o cuenta maestra;

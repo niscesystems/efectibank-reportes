@@ -197,6 +197,22 @@ export const permisosRol = pgTable(
 	(t) => [primaryKey({ columns: [t.rol, t.permiso] })],
 );
 
+// Permisos propios de un usuario: mandan sobre los de su rol (permisos_rol) y
+// no lo cambian. Mismos `permiso`; pueden quitar algo que el rol tiene o dar
+// algo que no. Sin fila, rige el rol. Solo se usan con lectores.
+export const permisosUsuario = pgTable(
+	"permisos_usuario",
+	{
+		usuarioId: uuid("usuario_id")
+			.notNull()
+			.references(() => usuarios.id, { onDelete: "cascade" }),
+		permiso: text().notNull(),
+		permitido: boolean().notNull(),
+		actualizadoEn: actualizadoEn(),
+	},
+	(t) => [primaryKey({ columns: [t.usuarioId, t.permiso] })],
+);
+
 // Una fila por sesión abierta. La cookie lleva un token aleatorio; aquí se
 // guarda solo su SHA-256, así que la base no sirve para entrar.
 export const sesiones = pgTable(

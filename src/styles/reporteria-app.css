@@ -1531,7 +1531,14 @@ body {
 	color: var(--label);
 	background: var(--bg);
 }
+.rp .cu-matriz tbody tr:not(.cu-grupo) th {
+	font-size: 14px;
+	color: var(--navy);
+}
 .rp .cu-matriz input[type="checkbox"] {
+	/* Centrada con el texto de su fila, no apoyada en la línea base. */
+	display: block;
+	margin: 0 auto;
 	width: 18px;
 	height: 18px;
 	accent-color: var(--navy);
@@ -1554,6 +1561,80 @@ body {
 	color: var(--muted);
 	cursor: default;
 	text-decoration: none;
+}
+.rp .cu-propios {
+	display: block;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--muted);
+}
+/* Permisos de un usuario: el título y los botones quedan fijos y solo se
+   desplaza la lista, así "Guardar permisos" siempre está a la vista. */
+.rp dialog.cu-dlg-perm[open] {
+	display: flex;
+	flex-direction: column;
+	width: min(600px, calc(100vw - 24px));
+	overflow: hidden;
+}
+.rp .cu-dlg-perm .cu-form {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+.rp .cu-dlg-perm .cu-perm-lista {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+}
+.rp .cu-dlg-perm .cu-matriz {
+	width: 100%;
+}
+.rp .cu-dlg-perm .cu-matriz th,
+.rp .cu-dlg-perm .cu-matriz td {
+	white-space: normal;
+}
+.rp .cu-dlg-perm .cu-matriz tbody th,
+.rp .cu-dlg-perm .cu-matriz tbody td {
+	padding-block: 9px;
+}
+/* El borde de una tabla colapsada no acompaña al encabezado fijo. */
+.rp .cu-dlg-perm .cu-matriz thead th {
+	box-shadow: inset 0 -1px 0 var(--line);
+}
+.rp .cu-dlg-perm .cu-matriz td {
+	color: var(--muted);
+}
+.rp .cu-dlg-perm .cu-matriz tbody:last-child tr:last-child > * {
+	border-bottom: 0;
+}
+.rp .cu-dlg-perm .cu-propio > * {
+	background: #e8f1f8;
+}
+.rp .cu-perm-nom {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 2px 12px;
+}
+.rp .cu-perm-nom label {
+	cursor: pointer;
+}
+.rp .cu-perm-nom .rp-link {
+	font-size: 13px;
+}
+.rp .cu-perm-todo {
+	margin-right: auto;
+}
+@media (max-width: 640px) {
+	.rp .cu-perm-todo {
+		flex: 1 0 100%;
+		justify-content: center;
+	}
+	.rp .cu-dlg-perm .cu-botones .rp-pill {
+		flex-grow: 1;
+		justify-content: center;
+	}
 }
 .rp .cu-matriz .cu-nota td {
 	text-align: left;

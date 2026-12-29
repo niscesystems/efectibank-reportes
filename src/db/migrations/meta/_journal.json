@@ -43,6 +43,13 @@
       "when": 1798486264632,
       "tag": "20261228193104_fechas_requerida_y_ti",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798527802243,
+      "tag": "20261229070322_permisos_usuario",
+      "breakpoints": true
     }
   ]
 }

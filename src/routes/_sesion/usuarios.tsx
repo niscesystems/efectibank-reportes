@@ -11,6 +11,8 @@ import { type Col, isoDMY, lbl } from "#/lib/balas";
 import {
 	type CambioPermiso,
 	FECHAS_PERMISO,
+	MIN_PESTANAS,
+	mapaPropios,
 	NOMBRE_ROL,
 	PESTANAS,
 	type Permisos as PermisosRol,
@@ -25,6 +27,7 @@ import {
 	crearUsuario,
 	type FilaUsuario,
 	guardarPermisos,
+	guardarPermisosUsuario,
 	listarUsuarios,
 	obtenerPermisos,
 	resetearContrasena,
@@ -55,6 +58,7 @@ type Abierto =
 	| { tipo: "crear" }
 	| { tipo: "editar"; u: FilaUsuario }
 	| { tipo: "resetear"; u: FilaUsuario }
+	| { tipo: "permisos"; u: FilaUsuario }
 	| { tipo: "clave"; nombre: string; contrasena: string; nuevo: boolean };
 
 const nombreDe = (u: Pick<FilaUsuario, "nombre" | "apellido">) =>
@@ -63,6 +67,8 @@ const nombreDe = (u: Pick<FilaUsuario, "nombre" | "apellido">) =>
 function Usuarios() {
 	const { yo, usuarios, permisos } = Route.useLoaderData();
 	const [abierto, setAbierto] = useState<Abierto | null>(null);
+	// Los del rol, compartidos: los propios de un usuario se comparan con ellos.
+	const [lector, setLector] = useState(permisos.lector);
 	const activos = usuarios.filter((u) => u.estado === "activo").length;
 
 	return (
@@ -77,8 +83,10 @@ function Usuarios() {
 							Quién puede entrar al dashboard, con su usuario o su correo.{" "}
 							<b>Administrador</b>: ve todo, carga el Excel y gestiona usuarios.{" "}
 							<b>Lector</b>: ve las pestañas y fechas que marques en Permisos
-							por rol, la ficha y descarga Excel. La <b>cuenta maestra</b>{" "}
-							(usuario admin) puede todo y solo se modifica entrando con ella.
+							por rol, la ficha y descarga Excel; con <b>Permisos</b> le das o
+							le quitas algo solo a esa persona, sin cambiar el rol. La{" "}
+							<b>cuenta maestra</b> (usuario admin) puede todo y solo se
+							modifica entrando con ella.
 						</p>
 					</div>
 					<button
@@ -119,7 +127,10 @@ function Usuarios() {
 										{u.usuario ?? <span className="cu-tu">Sin usuario</span>}
 									</td>
 									<td>{u.email ?? <span className="cu-tu">—</span>}</td>
-									<td>{NOMBRE_ROL[u.rol]}</td>
+									<td>
+										{NOMBRE_ROL[u.rol]}
+										<Propios u={u} />
+									</td>
 									<td>
 										<span className={`cu-estado ${u.estado}`}>
 											{u.estado === "activo" ? "Activo" : "Bloqueado"}
@@ -138,6 +149,15 @@ function Usuarios() {
 												>
 													Editar
 												</button>
+												{u.rol === "lector" ? (
+													<button
+														type="button"
+														className="rp-link"
+														onClick={() => setAbierto({ tipo: "permisos", u })}
+													>
+														Permisos
+													</button>
+												) : null}
 												{u.id !== yo ? (
 													<button
 														type="button"
@@ -156,7 +176,7 @@ function Usuarios() {
 					</table>
 				</div>
 			</section>
-			<Permisos inicial={permisos.lector} />
+			<Permisos lector={lector} setLector={setLector} />
 			{abierto?.tipo === "crear" || abierto?.tipo === "editar" ? (
 				<FormUsuario
 					u={abierto.tipo === "editar" ? abierto.u : null}
@@ -179,6 +199,12 @@ function Usuarios() {
 						})
 					}
 				/>
+			) : abierto?.tipo === "permisos" ? (
+				<PermisosUsuario
+					u={abierto.u}
+					rol={lector}
+					onCerrar={() => setAbierto(null)}
+				/>
 			) : abierto?.tipo === "clave" ? (
 				<Clave {...abierto} onCerrar={() => setAbierto(null)} />
 			) : null}
@@ -189,10 +215,12 @@ function Usuarios() {
 // <dialog> modal: Escape o "Cancelar" lo cierran.
 function Dialogo({
 	titulo,
+	clase = "",
 	onCerrar,
 	children,
 }: {
 	titulo: string;
+	clase?: string;
 	onCerrar: () => void;
 	children: React.ReactNode;
 }) {
@@ -203,7 +231,7 @@ function Dialogo({
 	return (
 		<dialog
 			ref={ref}
-			className="cu-dlg"
+			className={`cu-dlg ${clase}`}
 			aria-labelledby="dlg-t"
 			onCancel={(e) => {
 				e.preventDefault();
@@ -390,6 +418,9 @@ function FormUsuario({
 					<p className="cu-ayuda">
 						Bloquear cierra sus sesiones abiertas. Los usuarios no se borran: se
 						bloquean.
+						{u.propios.length
+							? " Si pasa a administrador, sus permisos propios se quitan."
+							: null}
 					</p>
 				) : (
 					<p className="cu-ayuda">
@@ -518,14 +549,203 @@ function Clave({
 	);
 }
 
+// Cuántos permisos propios tiene, junto a su rol.
+function Propios({ u }: { u: FilaUsuario }) {
+	const n = u.propios.length;
+	if (!n) return null;
+	return (
+		<small className="cu-propios">
+			{n === 1 ? "1 permiso propio" : `${n} permisos propios`}
+		</small>
+	);
+}
+
+// Permisos de una persona: parte de los de su rol y se marca solo lo que cambia
+// para ella. Dejar una casilla igual que el rol quita el permiso propio, así
+// sigue al rol si este cambia. Se guarda todo junto con el botón.
+function PermisosUsuario({
+	u,
+	rol,
+	onCerrar,
+}: {
+	u: FilaUsuario;
+	rol: PermisosRol;
+	onCerrar: () => void;
+}) {
+	const router = useRouter();
+	const guardar = useServerFn(guardarPermisosUsuario);
+	const antes = mapaPropios(u.propios);
+	const [propios, setPropios] = useState(antes);
+	const [general, setGeneral] = useState("");
+	const [ocupado, setOcupado] = useState(false);
+
+	const grupos = [
+		{
+			t: "Pestañas que ve",
+			filas: PESTANAS.map((p) => ({
+				permiso: p.id as string,
+				t: p.t as string,
+				delRol: rol.pestanas.includes(p.id),
+			})),
+		},
+		{
+			t: "Fechas en el reporte",
+			filas: FECHAS_PERMISO.map((c) => ({
+				permiso: permisoFecha(c),
+				t: lbl(c),
+				delRol: rol.fechas.includes(c),
+			})),
+		},
+	];
+	const sinPestanas = !grupos[0].filas.some(
+		(f) => propios.get(f.permiso) ?? f.delRol,
+	);
+	const cambios = grupos
+		.flatMap((g) => g.filas)
+		.filter((f) => propios.get(f.permiso) !== antes.get(f.permiso))
+		.map((f) => ({
+			permiso: f.permiso,
+			permitido: propios.get(f.permiso) ?? null,
+		}));
+	const quitarPropio = (permiso: string) =>
+		setPropios((p) => new Map([...p].filter(([k]) => k !== permiso)));
+
+	const enviar = async (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!cambios.length) return onCerrar();
+		setGeneral("");
+		setOcupado(true);
+		try {
+			const r = await guardar({ data: { id: u.id, cambios } });
+			// Sin respuesta: la sesión venció y ya va al login.
+			if (!r) return;
+			await router.invalidate({ sync: true });
+			onCerrar();
+		} catch (err) {
+			setGeneral(mensajeError(err));
+			setOcupado(false);
+		}
+	};
+
+	return (
+		<Dialogo
+			titulo={`Permisos de ${nombreDe(u)}`}
+			clase="cu-dlg-perm"
+			onCerrar={onCerrar}
+		>
+			<form className="cu-form" onSubmit={enviar}>
+				<p className="cu-ayuda">
+					Lo que cambies aquí vale solo para esta persona y manda sobre el rol{" "}
+					{NOMBRE_ROL.lector}. Lo demás sigue al rol. Rige desde la siguiente
+					página que abra.
+				</p>
+				<div className="cu-perm-lista">
+					<table className="rp-table cu-matriz">
+						<caption className="sr-only">
+							Permisos de {nombreDe(u)}, comparados con los de su rol
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">Permiso</th>
+								<th scope="col">Rol {NOMBRE_ROL.lector}</th>
+								<th scope="col">Esta persona</th>
+							</tr>
+						</thead>
+						{grupos.map((g) => (
+							<tbody key={g.t}>
+								<tr className="cu-grupo">
+									<th scope="rowgroup" colSpan={3}>
+										{g.t}
+									</th>
+								</tr>
+								{g.filas.map((f) => {
+									const propio = propios.has(f.permiso);
+									const id = `perm-${f.permiso}`;
+									return (
+										<tr key={f.permiso} className={propio ? "cu-propio" : ""}>
+											<th scope="row">
+												<span className="cu-perm-nom">
+													<label htmlFor={id}>{f.t}</label>
+													{propio ? (
+														<button
+															type="button"
+															className="rp-link"
+															aria-label={`${f.t}: usar el del rol`}
+															onClick={() => quitarPropio(f.permiso)}
+														>
+															Usar el del rol
+														</button>
+													) : null}
+												</span>
+											</th>
+											<td>{f.delRol ? "Ve" : "No ve"}</td>
+											<td>
+												<input
+													id={id}
+													type="checkbox"
+													checked={propios.get(f.permiso) ?? f.delRol}
+													disabled={ocupado}
+													aria-label={`${nombreDe(u)}: ve ${f.t}`}
+													onChange={(e) => {
+														const ve = e.target.checked;
+														if (ve === f.delRol) quitarPropio(f.permiso);
+														else
+															setPropios((p) => new Map(p).set(f.permiso, ve));
+													}}
+												/>
+											</td>
+										</tr>
+									);
+								})}
+							</tbody>
+						))}
+					</table>
+				</div>
+				{general || sinPestanas ? (
+					<p className="cu-aviso err" role="alert">
+						{general || MIN_PESTANAS}
+					</p>
+				) : null}
+				<div className="cu-botones">
+					{propios.size ? (
+						<button
+							type="button"
+							className="rp-pill cu-perm-todo"
+							disabled={ocupado}
+							onClick={() => setPropios(new Map())}
+						>
+							Usar todo del rol
+						</button>
+					) : null}
+					<button type="button" className="rp-pill" onClick={onCerrar}>
+						Cancelar
+					</button>
+					<button
+						type="submit"
+						className="rp-pill cu-prim"
+						disabled={ocupado || sinPestanas || !cambios.length}
+					>
+						{ocupado ? "Guardando…" : "Guardar permisos"}
+					</button>
+				</div>
+			</form>
+		</Dialogo>
+	);
+}
+
 // "Permisos por rol": qué pestañas y qué fechas del reporte ve el lector. El
 // administrador (y la cuenta maestra) ve todo; su columna no se edita. Cada
 // casilla se guarda al marcarla y rige desde la siguiente página que abra el
 // lector; el servidor es el que decide, la casilla solo lo configura.
-function Permisos({ inicial }: { inicial: PermisosRol }) {
+function Permisos({
+	lector,
+	setLector,
+}: {
+	lector: PermisosRol;
+	setLector: (p: PermisosRol) => void;
+}) {
 	const guardar = useServerFn(guardarPermisos);
 	const releer = useServerFn(obtenerPermisos);
-	const [lector, setLector] = useState(inicial);
 	const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
 	const [ocupado, setOcupado] = useState(false);
 
@@ -605,7 +825,8 @@ function Permisos({ inicial }: { inicial: PermisosRol }) {
 						entra a una pestaña que no tiene, lo lleva a la primera que sí. Una
 						fecha sin marcar no aparece en ninguna tabla, filtro, Excel ni
 						ficha. Los cambios se guardan al marcar y rigen desde la siguiente
-						página que abra.
+						página que abra. Los permisos propios de un usuario mandan sobre
+						estos.
 					</p>
 				</div>
 			</div>
