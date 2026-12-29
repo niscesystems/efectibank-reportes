@@ -114,7 +114,7 @@ export function MarcoCuenta({
 }) {
 	const { usuario } = sesionApi.useLoaderData();
 	return (
-		<div className="rp">
+		<div className="rp mov">
 			<header className="rp-head cab" id="encabezado">
 				<div className="rp-wrap">
 					<div className="rp-top">

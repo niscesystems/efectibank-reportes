@@ -63,22 +63,24 @@ export function Periodo({
 					</option>
 				))}
 			</select>
-			{periodosRapidos().map(([t, a, b]) => {
-				const on = a === desde && b === hasta;
-				return (
-					<button
-						key={t}
-						type="button"
-						className={`rp-pill${on ? " on" : ""}`}
-						aria-pressed={on}
-						onClick={() => {
-							if (!on) guardar(col, a, b);
-						}}
-					>
-						{t}
-					</button>
-				);
-			})}
+			<div className="pe-atajos">
+				{periodosRapidos().map(([t, a, b]) => {
+					const on = a === desde && b === hasta;
+					return (
+						<button
+							key={t}
+							type="button"
+							className={`rp-pill${on ? " on" : ""}`}
+							aria-pressed={on}
+							onClick={() => {
+								if (!on) guardar(col, a, b);
+							}}
+						>
+							{t}
+						</button>
+					);
+				})}
+			</div>
 			<span className="pe-rango">
 				<Fecha
 					val={desde}

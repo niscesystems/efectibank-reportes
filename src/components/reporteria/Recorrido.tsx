@@ -4,6 +4,7 @@
 // Es el mismo filtro Estado del panel (colf.estado); los números respetan los
 // demás filtros, como en el panel.
 
+import { useState } from "react";
 import type { Filtros } from "#/lib/balas";
 import { fmt } from "#/lib/balas";
 import type { Segmento } from "#/server/balas";
@@ -36,6 +37,8 @@ export function Recorrido({
 	filtros: Filtros;
 	actualizar: (cambios: Partial<Filtros>) => void;
 }) {
+	// En celular "Otros" empieza plegado; en pantallas anchas siempre se ve.
+	const [otros, setOtros] = useState(false);
 	const items = segmentos.find((s) => s.col === "estado")?.items ?? [];
 	const cond = filtros.colf.estado;
 	const sel = Array.isArray(cond) ? cond : [];
@@ -68,6 +71,8 @@ export function Recorrido({
 	const todos =
 		sel.length === ruta.length && ruta.every((k) => sel.includes(k));
 
+	const nFuera = fuera.filter((i) => sel.includes(i.k)).length;
+
 	const boton = ({ k, n }: { k: string; n: number }, clase: string) => (
 		<button
 			key={k}
@@ -83,6 +88,7 @@ export function Recorrido({
 
 	return (
 		<section className="rc" aria-label="Filtrar por estado">
+			<span className="rc-tit">Estados</span>
 			<div className="rc-scroll">
 				{/* biome-ignore lint/a11y/useSemanticElements: un fieldset cambia el diseño */}
 				<div className="rc-ruta" role="group" aria-label="Recorrido">
@@ -99,8 +105,23 @@ export function Recorrido({
 				>
 					Todos
 				</button>
+				<button
+					type="button"
+					className="rp-link rc-mas"
+					aria-expanded={otros}
+					aria-controls="rc-fuera"
+					onClick={() => setOtros(!otros)}
+				>
+					{otros ? "Ocultar otros estados" : "Otros estados"}
+					{nFuera ? ` (${nFuera})` : ""}
+				</button>
 				{/* biome-ignore lint/a11y/useSemanticElements: un fieldset cambia el diseño */}
-				<div className="rc-fuera" role="group" aria-labelledby="rc-fuera-t">
+				<div
+					className={`rc-fuera${otros ? "" : " plegado"}`}
+					id="rc-fuera"
+					role="group"
+					aria-labelledby="rc-fuera-t"
+				>
 					<span id="rc-fuera-t">Otros:</span>
 					{fuera.map((i) => boton(i, "rc-est"))}
 				</div>

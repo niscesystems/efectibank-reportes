@@ -7,6 +7,7 @@ import {
 	type Col,
 	colsDeTabla,
 	colsPermitidas,
+	colsPorDefecto,
 	columnasVisibles,
 	esVacio,
 	type Filtros,
@@ -89,6 +90,7 @@ export function Detalle({
 					visibles={visibles}
 					permitidas={colsPermitidas(fechas)}
 					setCols={setCols}
+					inicio={colsPorDefecto(fechas)}
 				/>
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
@@ -248,9 +250,11 @@ function Celda({
 	glosario: Record<string, string>;
 }) {
 	const v = r[k] || "";
+	// En celular cada fila es una tarjeta y estas marcas ubican y rotulan el dato.
+	const marca = { "data-k": k, "data-l": lbl(k) };
 	if (k === "nombre_solicitud")
 		return (
-			<td className="w">
+			<td className="w" {...marca}>
 				<NombreConTareas
 					r={r}
 					abierta={abierta}
@@ -261,18 +265,21 @@ function Celda({
 		);
 	if (k === "estado" && v)
 		return (
-			<td>
+			<td {...marca}>
 				<EstadoConInfo estado={v} descripcion={glosario[v.trim()]} />
 			</td>
 		);
 	if (k === "id_solicitud" && !esVacio(v))
 		return (
-			<td className="id">
+			<td className="id" {...marca}>
 				<EnlaceSol sol={v.trim()} />
 			</td>
 		);
 	return (
-		<td className={k === "id_solicitud" ? "id" : WIDE.has(k) ? "w" : undefined}>
+		<td
+			className={k === "id_solicitud" ? "id" : WIDE.has(k) ? "w" : undefined}
+			{...marca}
+		>
 			{v}
 		</td>
 	);
@@ -556,12 +563,15 @@ export function Columnas({
 	visibles,
 	permitidas,
 	setCols,
+	inicio,
 }: {
 	conteo: string;
 	visibles: Col[];
 	// Las columnas que su rol puede ver (sin las fechas que no tiene).
 	permitidas: Col[];
 	setCols: (cols: string[]) => void;
+	// Las que se ven al entrar, para volver a ellas con un clic.
+	inicio: Col[];
 }) {
 	const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 	const caja = useRef<HTMLDivElement>(null);
@@ -624,22 +634,30 @@ export function Columnas({
 						{/* Sin las vistas Gerencia ni Producción y comunicación del original (a
 						    pedido del dueño, 2026-12-28). */}
 						<div className="rp-opts">
-							<button
-								type="button"
-								className="rp-opt"
-								style={{
-									border: 0,
-									background: "none",
-									width: "100%",
-									textAlign: "left",
-									font: "inherit",
-									fontSize: 13,
-									color: "inherit",
-								}}
-								onClick={() => setCols([...permitidas])}
-							>
-								Todas las columnas
-							</button>
+							{(
+								[
+									["Todas las columnas", permitidas],
+									["Columnas del inicio", inicio],
+								] as const
+							).map(([t, c]) => (
+								<button
+									key={t}
+									type="button"
+									className="rp-opt"
+									style={{
+										border: 0,
+										background: "none",
+										width: "100%",
+										textAlign: "left",
+										font: "inherit",
+										fontSize: 13,
+										color: "inherit",
+									}}
+									onClick={() => setCols([...c])}
+								>
+									{t}
+								</button>
+							))}
 						</div>
 						<h4>Columnas</h4>
 						<div className="rp-opts">

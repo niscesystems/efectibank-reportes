@@ -1716,3 +1716,348 @@ body {
 		display: none;
 	}
 }
+
+/* --- Vista Gerencia y Solicitudes en celular (a pedido del dueño, 2026-12-28) --
+   La cabecera compacta va en todas las pestañas, Mi perfil y Usuarios (clase
+   mov); el resto, solo en esas dos (clase ger en Marco): periodo en una fila
+   que se desliza, los estados en dos columnas y una tarjeta por registro. Las
+   tarjetas son la misma tabla: respetan Columnas visibles y el paginado. */
+.rp .rc-tit,
+.rp .rc-mas {
+	display: none;
+}
+.rp .pe-atajos {
+	display: contents;
+}
+@media (max-width: 640px) {
+	/* Cabecera: logo, Descargar Excel, Filtros y la cuenta; debajo, las pestañas.
+	   Es la misma con la flecha contraída o no, así que la flecha no va. */
+	.rp.mov:not(.bp-vacio) .cab > .rp-wrap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 6px;
+		padding-top: 10px;
+		padding-bottom: 10px;
+	}
+	.rp.mov:not(.bp-vacio)
+		.cab
+		:is(.rp-top, .rp-title, .rp-dl, .rp-dl-btns, .rp-tabsrow) {
+		display: contents;
+	}
+	.rp.mov:not(.bp-vacio) .cab :is(.rp-src, .rp-title > div:first-child) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.rp.mov:not(.bp-vacio) .cab :is(.rp-cargar, .cu-nom, .cab-tg) {
+		display: none;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-logo,
+	.rp.mov:not(.bp-vacio) .cab:has(.rp-tabs .on) .rp-logo {
+		display: flex;
+		margin-right: auto;
+		padding: 8px;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-logo img {
+		height: 18px;
+	}
+	.rp.mov:not(.bp-vacio) .cab #descargar {
+		order: 1;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		gap: 0;
+		font-size: 0;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-ftog {
+		order: 2;
+		height: 44px;
+		margin-left: 0;
+		padding: 0 12px;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-ftog[aria-expanded="true"] {
+		gap: 0;
+		font-size: 0;
+	}
+	.rp.mov:not(.bp-vacio) .cab .cu-menu,
+	.rp.mov:not(.bp-vacio) .cab:has(.rp-tabs .on) .cu-menu {
+		display: block;
+		order: 3;
+	}
+	.rp.mov:not(.bp-vacio) .cab .cu-yo {
+		min-width: 44px;
+		height: 44px;
+		padding: 0 6px;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-tabs {
+		order: 4;
+		flex: 1 0 100%;
+		flex-wrap: nowrap;
+		min-width: 0;
+		max-width: 100%;
+		margin: 0;
+		padding: 3px 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-tabs .rp-pill,
+	.rp.mov:not(.bp-vacio) .cab .rp-tabs .rp-pill:not(.on),
+	.cab-min .rp.mov:not(.bp-vacio) .cab .rp-tabs .rp-pill.on {
+		display: inline-flex;
+		flex: none;
+		height: 40px;
+		padding: 0 14px;
+		font-size: 14px;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-dl small {
+		order: 5;
+		flex: 1 0 100%;
+		min-height: 0;
+		overflow-wrap: anywhere;
+	}
+	.rp.mov:not(.bp-vacio) .cab .rp-dl small:empty {
+		display: none;
+	}
+
+	/* Buscador. Los campos van a 16px: con menos, el iPhone acerca la página al
+	   tocarlos. */
+	.rp.ger .rp-buscar .rp-row {
+		flex: 1 1 100%;
+	}
+	.rp.ger .rp-buscar input {
+		height: 44px;
+		font-size: 16px;
+	}
+
+	/* Periodo. */
+	.rp.ger .pe-col,
+	.rp.ger .pe-rango {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+	.rp.ger .pe-col {
+		height: 44px;
+		font-size: 16px;
+	}
+	.rp.ger .pe-atajos {
+		display: flex;
+		flex: 1 1 100%;
+		gap: 8px;
+		min-width: 0;
+		padding: 3px 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.rp.ger .pe-atajos .rp-pill {
+		flex: none;
+		height: 44px;
+	}
+	.rp.ger .pe-rango {
+		flex-wrap: nowrap;
+	}
+	.rp.ger .pe-rango input {
+		flex: 1 1 0;
+		width: auto;
+		padding: 0 6px;
+		letter-spacing: -0.4px;
+		min-width: 0;
+		height: 44px;
+		font-size: 16px;
+	}
+
+	/* Estados: título, Quitar y Todos; las ocho del recorrido; Otros plegados. */
+	.rp.ger .rc {
+		flex-flow: row wrap;
+		align-items: center;
+		gap: 6px 14px;
+	}
+	.rp.ger .rc-fila {
+		display: contents;
+	}
+	.rp.ger .rc-tit {
+		display: block;
+		flex: 1 1 auto;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.rp.ger .rc-fila > .rp-link {
+		order: 1;
+		min-height: 44px;
+	}
+	.rp.ger .rc-fila > .rp-pill {
+		order: 2;
+		height: 44px;
+	}
+	.rp.ger .rc-scroll {
+		order: 3;
+		flex: 1 1 100%;
+		overflow: visible;
+	}
+	.rp.ger .rc-mas {
+		display: block;
+		order: 4;
+		min-height: 44px;
+	}
+	.rp.ger .rc-fuera {
+		order: 5;
+		flex: 1 1 100%;
+	}
+	.rp.ger .rc-fuera.plegado,
+	.rp.ger .rc-fuera > span {
+		display: none;
+	}
+	.rp.ger .rc-ruta,
+	.rp.ger .rc-fuera:not(.plegado) {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.rp.ger :is(.rc-paso, .rc-est) {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px;
+		height: auto;
+		min-height: 48px;
+		padding: 6px 12px;
+		border-radius: 10px;
+		clip-path: none;
+		font-size: 13px;
+		line-height: 1.2;
+		text-align: left;
+		white-space: normal;
+	}
+	.rp.ger :is(.rc-paso, .rc-est) b {
+		font-size: 18px;
+	}
+	.rp.ger .rc-paso:focus-visible {
+		outline: 2px solid var(--link);
+		outline-offset: 2px;
+	}
+
+	/* Registros: una tarjeta por fila de la tabla. */
+	.rp.ger .rp-hbar {
+		display: none;
+	}
+	.rp.ger .rp-tablewrap {
+		max-height: none;
+		overflow: visible;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	.rp.ger .rp-table,
+	.rp.ger .rp-table > tbody {
+		display: block;
+		width: auto;
+		min-width: 0;
+	}
+	.rp.ger .rp-table > thead {
+		display: none;
+	}
+	.rp.ger .rp-table > tbody > tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px 14px;
+		margin-bottom: 10px;
+		padding: 12px 14px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: #fff;
+	}
+	.rp.ger .rp-table > tbody > tr > td {
+		order: 4;
+		min-width: 0;
+		max-width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-size: 13px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.rp.ger .rp-table > tbody > tr > td:empty {
+		display: none;
+	}
+	.rp.ger .rp-table > tbody > tr > td[data-l]::before {
+		content: attr(data-l) ": ";
+		color: var(--label);
+	}
+	.rp.ger
+		.rp-table
+		> tbody
+		> tr
+		> td:is(
+			[data-k="id_solicitud"],
+			[data-k="estado"],
+			[data-k="nombre_solicitud"]
+		)::before {
+		content: none;
+	}
+	.rp.ger .rp-table > tbody > tr > td[data-k="id_solicitud"] {
+		order: 1;
+		font-size: 15px;
+	}
+	.rp.ger .rp-table > tbody > tr > td[data-k="estado"] {
+		order: 2;
+		margin-left: auto;
+	}
+	.rp.ger .rp-table > tbody > tr > td[data-k="nombre_solicitud"] {
+		order: 3;
+		flex: 1 1 100%;
+		font-size: 15px;
+		font-weight: 500;
+	}
+	/* Las tareas desplegadas van pegadas a la tarjeta de su registro. */
+	.rp.ger .rp-table > tbody > tr.rp-subtr {
+		margin-top: -4px;
+		background: #f7f9fb;
+	}
+	.rp.ger .rp-table > tbody > tr.rp-subtr > td {
+		flex: 1 1 100%;
+	}
+	/* Cada tarea en renglones: como tabla no cabe y se partían las palabras. */
+	.rp.ger .rp-subt,
+	.rp.ger .rp-subt tbody {
+		display: block;
+		min-width: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	.rp.ger .rp-subt thead {
+		display: none;
+	}
+	.rp.ger .rp-subt tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 12px;
+		padding: 10px 0;
+	}
+	.rp.ger .rp-subt tr + tr {
+		border-top: 1px solid var(--line);
+	}
+	.rp.ger .rp-subt td {
+		max-width: 100%;
+		padding: 0;
+		border: 0;
+		white-space: normal;
+		overflow-wrap: break-word;
+	}
+	.rp.ger .rp-subt td:empty {
+		display: none;
+	}
+	.rp.ger .pg .rp-pill {
+		height: 44px;
+		min-width: 44px;
+	}
+}

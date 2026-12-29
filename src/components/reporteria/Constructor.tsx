@@ -490,6 +490,7 @@ export function Constructor({
 							conteo={conteo}
 							visibles={visibles}
 							permitidas={colsPermitidas(fechas)}
+							inicio={colsDeInicio(reporte.key)(fechas)}
 							setCols={(next) =>
 								actualizar({
 									rcols: sonPorDefecto(next, fechas, colsDeInicio(reporte.key))

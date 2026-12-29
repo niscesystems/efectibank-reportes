@@ -393,6 +393,29 @@ export function Marco({
 	const n = nFiltros(filtros);
 	// Los que están dentro del panel: en Vista Gerencia, sin la búsqueda ni el
 	// periodo, que van afuera.
+	// En celular las pestañas van en una fila que se desliza: la abierta queda a
+	// la vista. Donde caben todas no hace nada.
+	const pestanas = useRef<HTMLElement>(null);
+	useEffect(() => {
+		const fila = pestanas.current;
+		const on = fila?.querySelector<HTMLElement>(`[data-p="${pestana}"]`);
+		if (!fila || !on) return;
+		const centrar = () => {
+			const f = fila.getBoundingClientRect();
+			const o = on.getBoundingClientRect();
+			fila.scrollLeft += o.left - f.left - (f.width - o.width) / 2;
+		};
+		centrar();
+		// Al cargar la tipografía cambian los anchos.
+		let vigente = true;
+		document.fonts.ready.then(() => {
+			if (vigente) centrar();
+		});
+		return () => {
+			vigente = false;
+		};
+	}, [pestana]);
+
 	const nPanel = panelOculto
 		? nFiltros({ ...filtros, q: "", per: undefined })
 		: n;
@@ -419,7 +442,12 @@ export function Marco({
 	);
 
 	return (
-		<div className={`rp${vacio ? " bp-vacio" : ""}`} ref={raiz}>
+		<div
+			// En celular: mov es la cabecera compacta, en todas las pestañas; ger, las
+			// tarjetas de Vista Gerencia y Solicitudes.
+			className={`rp mov${vacio ? " bp-vacio" : ""}${pestana === "gerencia" || pestana === "detalle" ? " ger" : ""}`}
+			ref={raiz}
+		>
 			<header className="rp-head cab" id="encabezado">
 				<div className="rp-wrap">
 					<div className="rp-top">
@@ -516,11 +544,17 @@ export function Marco({
 						</div>
 					</div>
 					<div className="rp-tabsrow">
-						<nav className="rp-tabs" id="pestanas" aria-label="Pestañas">
+						<nav
+							className="rp-tabs"
+							id="pestanas"
+							aria-label="Pestañas"
+							ref={pestanas}
+						>
 							{PESTANAS.filter((p) => usuario.pestanas.includes(p.id)).map(
 								(p) => (
 									<Link
 										key={p.id}
+										data-p={p.id}
 										to={p.to}
 										search={(prev) =>
 											sinDefectos(
