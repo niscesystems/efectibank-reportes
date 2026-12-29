@@ -77,9 +77,8 @@ function Usuarios() {
 						<p className="rp-sub">
 							Quién puede entrar al dashboard, con su usuario o su correo.{" "}
 							<b>Administrador</b>: ve todo, carga el Excel y gestiona usuarios.{" "}
-							<b>Lector</b>: ve y usa lo que marques en Permisos por rol, la
-							ficha y descarga Excel; con <b>Permisos</b> le das o le quitas
-							algo solo a esa persona, sin cambiar el rol. La{" "}
+							<b>Lector</b>: ve y usa lo que marques en Permisos por rol; con{" "}
+							<b>Permisos</b> puedes personalizar los de una persona. La{" "}
 							<b>cuenta maestra</b> (usuario admin) puede todo y solo se
 							modifica entrando con ella.
 						</p>
@@ -380,7 +379,7 @@ function FormUsuario({
 						Bloquear cierra sus sesiones abiertas. Los usuarios no se borran: se
 						bloquean.
 						{u.propios.length
-							? " Si pasa a administrador, sus permisos propios se quitan."
+							? " Si pasa a administrador, sus permisos personalizados se quitan."
 							: null}
 					</p>
 				) : (

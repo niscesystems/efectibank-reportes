@@ -138,8 +138,8 @@ export const IDS_PERMISO = GRUPOS_PERMISO.flatMap((g) =>
 
 type Tiene = (permiso: string) => boolean;
 
-// Si lo tiene según su rol (`ocultas`: los guardados como no permitidos) y los
-// suyos (`propios`), que mandan sobre los del rol, para quitar o para dar.
+// Si lo tiene: según su copia (`propios`) si está personalizado, y si no según su
+// rol (`ocultas`: los guardados como no permitidos).
 export function tienePermiso(
 	ocultas: readonly string[],
 	propios: PermisosPropios = [],
@@ -208,9 +208,12 @@ export function permisosDe(
 	};
 }
 
-// Los permisos propios de un usuario. Lista y Map, nunca un objeto por clave:
-// hay un permiso que se llama "constructor" (Reportes) y {}["constructor"]
-// existe siempre.
+// Los permisos personalizados de un usuario: una copia completa del catálogo que
+// su rol ya no cambia. Vacía = sigue a su rol (es el "permissions_default" que
+// pidió el dueño, 2026-12-29, sin una columna aparte que pueda contradecirla).
+// Un permiso agregado al catálogo después de la copia sigue al rol.
+// Lista y Map, nunca un objeto por clave: hay un permiso que se llama
+// "constructor" (Reportes) y {}["constructor"] existe siempre.
 export type PermisosPropios = { permiso: string; permitido: boolean }[];
 export const mapaPropios = (propios: PermisosPropios) =>
 	new Map(propios.map((p) => [p.permiso, p.permitido]));
@@ -295,19 +298,23 @@ export type CambioPermiso = z.infer<
 	typeof cambiosPermisosSchema
 >["cambios"][number];
 
-// Permisos de un usuario: `null` quita el propio y vuelve a regir el del rol.
+// Permisos de un usuario: `null` para seguir a su rol, o la copia completa (los
+// que tiene; los demás del catálogo quedan en no).
 export const permisosUsuarioSchema = z.object({
 	id: z.uuid(),
-	cambios: z
-		.array(
-			z.object({
-				permiso: z.enum(IDS_PERMISO),
-				permitido: z.boolean().nullable(),
-			}),
-		)
-		.min(1)
-		.max(IDS_PERMISO.length),
+	permitidos: z.array(z.enum(IDS_PERMISO)).max(IDS_PERMISO.length).nullable(),
 });
+
+// La copia de permisos de un usuario personalizado: todo el catálogo, con sí o no.
+export const copiaPermisos = (
+	permitidos: Iterable<string>,
+): PermisosPropios => {
+	const si = new Set(permitidos);
+	return IDS_PERMISO.map((permiso) => ({
+		permiso,
+		permitido: si.has(permiso),
+	}));
+};
 
 export type Usuario = {
 	id: string;

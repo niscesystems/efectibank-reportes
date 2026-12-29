@@ -8,10 +8,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
 	type CambioPermiso,
+	copiaPermisos,
 	GRUPOS_PERMISO,
 	IDS_PERMISO,
 	MIN_PESTANAS,
-	mapaPropios,
 	NOMBRE_ROL,
 	permisosDe,
 	permisosVigentes,
@@ -33,15 +33,10 @@ const DATOS = GRUPOS_PERMISO.filter((g) => g.id === "datos").flatMap((g) =>
 	g.permisos.map((p) => p.id),
 );
 
-// Cuántos permisos propios tiene, junto a su rol.
+// Junto a su rol, si ya no lo sigue.
 export function Propios({ u }: { u: FilaUsuario }) {
-	const n = u.propios.length;
-	if (!n) return null;
-	return (
-		<small className="cu-propios">
-			{n === 1 ? "1 permiso propio" : `${n} permisos propios`}
-		</small>
-	);
+	if (!u.propios.length) return null;
+	return <small className="cu-propios">Permisos personalizados</small>;
 }
 
 // "Permisos por rol". Cada casilla se guarda al marcarla y rige desde la
@@ -105,8 +100,8 @@ export function Permisos({
 					</h2>
 					<p className="rp-sub">
 						Qué ve y qué puede usar cada rol. Los cambios se guardan al marcar y
-						rigen desde la siguiente página que abra. Los permisos propios de un
-						usuario mandan sobre estos.
+						rigen desde la siguiente página que abra. Quien tiene permisos
+						personalizados no cambia.
 					</p>
 				</div>
 			</div>
@@ -219,9 +214,9 @@ export function Permisos({
 	);
 }
 
-// Permisos de una persona: parte de los de su rol y se marca solo lo que cambia
-// para ella. Dejar una casilla igual que el rol quita el permiso propio, así
-// sigue al rol si este cambia. Se guarda todo junto con el botón.
+// Permisos de una persona: sigue a su rol o tiene los suyos. Al personalizar se
+// parte de una copia de los del rol, y desde ahí los cambios del rol no le
+// llegan. Se guarda todo junto con el botón.
 export function PermisosUsuario({
 	u,
 	ocultas,
@@ -234,33 +229,30 @@ export function PermisosUsuario({
 }) {
 	const router = useRouter();
 	const guardar = useServerFn(guardarPermisosUsuario);
-	const antes = mapaPropios(u.propios);
-	const [propios, setPropios] = useState(antes);
+	const delRol = tienePermiso(ocultas);
+	const eraPersonal = u.propios.length > 0;
+	const antes = tienePermiso(ocultas, u.propios);
+	const [personal, setPersonal] = useState(eraPersonal);
+	// Su copia: la guardada o, si seguía al rol, la del rol en este momento.
+	const [suyos, setSuyos] = useState(() => new Set(IDS_PERMISO.filter(antes)));
 	const [general, setGeneral] = useState("");
 	const [ocupado, setOcupado] = useState(false);
 
-	const lista = [...propios].map(([permiso, permitido]) => ({
-		permiso,
-		permitido,
-	}));
-	const delRol = tienePermiso(ocultas);
-	const tiene = tienePermiso(ocultas, lista);
-	const sinPestanas = !permisosDe("lector", ocultas, lista).pestanas.length;
-	const cambios = IDS_PERMISO.filter(
-		(id) => propios.get(id) !== antes.get(id),
-	).map((permiso) => ({
-		permiso,
-		permitido: propios.get(permiso) ?? null,
-	}));
-	const quitarPropio = (permiso: string) =>
-		setPropios((p) => new Map([...p].filter(([k]) => k !== permiso)));
+	const tiene = personal ? (id: string) => suyos.has(id) : delRol;
+	const sinPestanas =
+		personal && !permisosDe("lector", [], copiaPermisos(suyos)).pestanas.length;
+	const cambio =
+		personal !== eraPersonal ||
+		(personal && IDS_PERMISO.some((id) => suyos.has(id) !== antes(id)));
 
 	const enviar = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setGeneral("");
 		setOcupado(true);
 		try {
-			const r = await guardar({ data: { id: u.id, cambios } });
+			const r = await guardar({
+				data: { id: u.id, permitidos: personal ? [...suyos] : null },
+			});
 			// Sin respuesta: la sesión venció y ya va al login.
 			if (!r) return;
 			await router.invalidate({ sync: true });
@@ -270,6 +262,21 @@ export function PermisosUsuario({
 			setOcupado(false);
 		}
 	};
+	const modo = (valor: boolean, titulo: string, detalle: string) => (
+		<label className="cu-modo">
+			<input
+				type="radio"
+				name="modo"
+				checked={personal === valor}
+				disabled={ocupado}
+				onChange={() => setPersonal(valor)}
+			/>
+			<span>
+				<b>{titulo}</b>
+				<small>{detalle}</small>
+			</span>
+		</label>
+	);
 
 	return (
 		<Dialogo
@@ -278,11 +285,19 @@ export function PermisosUsuario({
 			onCerrar={onCerrar}
 		>
 			<form className="cu-form" onSubmit={enviar}>
-				<p className="cu-ayuda">
-					Lo que cambies aquí vale solo para esta persona y manda sobre el rol{" "}
-					{LECTOR}. Lo demás sigue al rol. Rige desde la siguiente página que
-					abra.
-				</p>
+				<fieldset className="cu-modos">
+					<legend className="sr-only">De dónde salen sus permisos</legend>
+					{modo(
+						false,
+						`Los del rol ${LECTOR}`,
+						"Si el rol cambia, también cambian los suyos.",
+					)}
+					{modo(
+						true,
+						"Personalizados",
+						"Solo de esta persona. Los cambios del rol no le afectan.",
+					)}
+				</fieldset>
 				<div className="cu-perm-lista">
 					<table className="rp-table cu-matriz">
 						<caption className="sr-only">
@@ -303,29 +318,16 @@ export function PermisosUsuario({
 									</th>
 								</tr>
 								{g.permisos.map((p) => {
-									const propio = propios.has(p.id);
 									const ve = tiene(p.id);
 									const motivo = ve ? sinEfecto(p.id, tiene) : null;
 									const id = `perm-${p.id}`;
 									return (
 										<tr
 											key={p.id}
-											className={`${propio ? "cu-propio" : ""}${motivo ? " cu-sin" : ""}`}
+											className={`${ve !== delRol(p.id) ? "cu-propio" : ""}${motivo ? " cu-sin" : ""}`}
 										>
 											<th scope="row">
-												<span className="cu-perm-nom">
-													<label htmlFor={id}>{p.t}</label>
-													{propio ? (
-														<button
-															type="button"
-															className="rp-link"
-															aria-label={`${g.t}, ${p.t}: usar el del rol`}
-															onClick={() => quitarPropio(p.id)}
-														>
-															Usar el del rol
-														</button>
-													) : null}
-												</span>
+												<label htmlFor={id}>{p.t}</label>
 												{motivo ? <small>{motivo}</small> : null}
 											</th>
 											<td>{delRol(p.id) ? "Sí" : "No"}</td>
@@ -334,12 +336,16 @@ export function PermisosUsuario({
 													id={id}
 													type="checkbox"
 													checked={ve}
-													disabled={ocupado}
+													disabled={ocupado || !personal}
 													aria-label={`${nombreDe(u)}: ${g.t}, ${p.t}`}
 													onChange={(e) => {
 														const si = e.target.checked;
-														if (si === delRol(p.id)) quitarPropio(p.id);
-														else setPropios((x) => new Map(x).set(p.id, si));
+														setSuyos((s) => {
+															const n = new Set(s);
+															if (si) n.add(p.id);
+															else n.delete(p.id);
+															return n;
+														});
 													}}
 												/>
 											</td>
@@ -356,23 +362,13 @@ export function PermisosUsuario({
 					</p>
 				) : null}
 				<div className="cu-botones">
-					{propios.size ? (
-						<button
-							type="button"
-							className="rp-pill cu-perm-todo"
-							disabled={ocupado}
-							onClick={() => setPropios(new Map())}
-						>
-							Usar todo del rol
-						</button>
-					) : null}
 					<button type="button" className="rp-pill" onClick={onCerrar}>
 						Cancelar
 					</button>
 					<button
 						type="submit"
 						className="rp-pill cu-prim"
-						disabled={ocupado || sinPestanas || !cambios.length}
+						disabled={ocupado || sinPestanas || !cambio}
 					>
 						{ocupado ? "Guardando…" : "Guardar permisos"}
 					</button>

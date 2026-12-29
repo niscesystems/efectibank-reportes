@@ -12,6 +12,7 @@ import { permisosRol, permisosUsuario, sesiones, usuarios } from "#/db/schema";
 import { generarContrasena, hashContrasena } from "#/lib/contrasena";
 import {
 	cambiosPermisosSchema,
+	copiaPermisos,
 	ESTADOS_USUARIO,
 	type EstadoUsuario,
 	MIN_PESTANAS,
@@ -35,7 +36,7 @@ export type FilaUsuario = {
 	creadoEn: string;
 	// Sesiones abiertas ahora (navegadores donde entró y no ha salido).
 	sesiones: number;
-	// Permisos propios, que mandan sobre los de su rol.
+	// Su copia de permisos si está personalizado; vacía si sigue a su rol.
 	propios: PermisosPropios;
 };
 
@@ -175,7 +176,7 @@ export const actualizarUsuario = createServerFn({ method: "POST" })
 					.where(eq(usuarios.id, id))
 					.returning({ id: usuarios.id });
 				if (!r.length) throw new Error("Ese usuario ya no existe.");
-				// Un administrador ve todo: sus permisos propios se quitan, y si vuelve
+				// Un administrador ve todo: sus permisos personalizados se quitan, y si vuelve
 				// a lector empieza con los del rol.
 				if (valores.rol !== "lector")
 					await tx
@@ -239,34 +240,6 @@ async function ocultasLector(db: Database | Transaccion): Promise<string[]> {
 	return filas.map((o) => o.permiso);
 }
 
-// Los permisos propios de cada lector que tiene alguno.
-async function propiosDeLectores(db: Transaccion) {
-	const filas = await db
-		.select({
-			id: usuarios.id,
-			nombre: usuarios.nombre,
-			apellido: usuarios.apellido,
-			permiso: permisosUsuario.permiso,
-			permitido: permisosUsuario.permitido,
-		})
-		.from(permisosUsuario)
-		.innerJoin(usuarios, eq(usuarios.id, permisosUsuario.usuarioId))
-		.where(eq(usuarios.rol, "lector"));
-	const lectores = new Map<
-		string,
-		{ nombre: string; propios: PermisosPropios }
-	>();
-	for (const f of filas) {
-		const l = lectores.get(f.id) ?? {
-			nombre: `${f.nombre} ${f.apellido}`,
-			propios: [],
-		};
-		l.propios.push({ permiso: f.permiso, permitido: f.permitido });
-		lectores.set(f.id, l);
-	}
-	return [...lectores.values()];
-}
-
 export const obtenerPermisos = createServerFn({ method: "GET" }).handler(
 	async (): Promise<{ lector: string[] }> =>
 		conSesion("admin", async (db) => ({ lector: await ocultasLector(db) })),
@@ -306,22 +279,15 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 				const ocultas = await ocultasLector(tx);
 				if (!permisosDe("lector", ocultas).pestanas.length)
 					throw new Error(MIN_PESTANAS);
-				// Tampoco puede dejar sin pestañas a quien tiene permisos propios.
-				const sinNada = (await propiosDeLectores(tx)).filter(
-					(l) => !permisosDe("lector", ocultas, l.propios).pestanas.length,
-				);
-				if (sinNada.length)
-					throw new Error(
-						`No se guardó: por sus permisos propios se quedaría sin pestañas ${sinNada.map((l) => l.nombre).join(", ")}. Cámbialos primero en la lista de usuarios.`,
-					);
 				return { lector: ocultas };
 			}),
 		),
 	);
 
 // --- Permisos de un usuario -------------------------------------------------------
-// Mandan sobre los del rol sin cambiarlo. Solo para lectores: un administrador
-// ve todo. Se guardan solo los que se tocaron; `permitido: null` quita el propio.
+// Sigue a su rol (sin filas en permisos_usuario) o está personalizado: una copia
+// completa que los cambios del rol no tocan. Solo para lectores: un administrador
+// ve todo.
 export const guardarPermisosUsuario = createServerFn({ method: "POST" })
 	.validator(permisosUsuarioSchema)
 	.handler(async ({ data }) =>
@@ -339,48 +305,18 @@ export const guardarPermisosUsuario = createServerFn({ method: "POST" })
 					throw new Error(
 						"Solo se personalizan los permisos de un lector: un administrador ve todo.",
 					);
-				const cambios = new Map(
-					data.cambios.map((c) => [c.permiso, c.permitido]),
-				);
-				const quitar: string[] = [];
-				const poner: (typeof permisosUsuario.$inferInsert)[] = [];
-				for (const [permiso, permitido] of cambios)
-					if (permitido === null) quitar.push(permiso);
-					else poner.push({ usuarioId: data.id, permiso, permitido });
-				if (quitar.length)
-					await tx
-						.delete(permisosUsuario)
-						.where(
-							and(
-								eq(permisosUsuario.usuarioId, data.id),
-								inArray(permisosUsuario.permiso, quitar),
-							),
-						);
-				if (poner.length)
-					await tx
-						.insert(permisosUsuario)
-						.values(poner)
-						.onConflictDoUpdate({
-							target: [permisosUsuario.usuarioId, permisosUsuario.permiso],
-							set: {
-								permitido: sql`excluded.permitido`,
-								actualizadoEn: sql`now()`,
-							},
-						});
-				const propios = await tx
-					.select({
-						permiso: permisosUsuario.permiso,
-						permitido: permisosUsuario.permitido,
-					})
-					.from(permisosUsuario)
+				await tx
+					.delete(permisosUsuario)
 					.where(eq(permisosUsuario.usuarioId, data.id));
+				if (!data.permitidos) return { ok: true };
+				const copia = copiaPermisos(data.permitidos);
 				// Lanzar deshace la transacción: no se guarda nada.
-				if (
-					!permisosDe("lector", await ocultasLector(tx), propios).pestanas
-						.length
-				)
+				if (!permisosDe("lector", [], copia).pestanas.length)
 					throw new Error(MIN_PESTANAS);
-				return { propios };
+				await tx
+					.insert(permisosUsuario)
+					.values(copia.map((c) => ({ ...c, usuarioId: data.id })));
+				return { ok: true };
 			}),
 		),
 	);

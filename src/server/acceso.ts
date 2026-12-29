@@ -43,7 +43,7 @@ const columnasUsuario = {
 	ocultas: sql<
 		string[]
 	>`coalesce((select array_agg(p.permiso) from permisos_rol p where p.rol = "usuarios"."rol" and not p.permitido), '{}')`,
-	// Los propios del usuario, que mandan sobre los de su rol.
+	// Su copia de permisos si está personalizado (entonces el rol no cuenta).
 	propios: sql<PermisosPropios>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 };
 
