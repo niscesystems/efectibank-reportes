@@ -71,6 +71,17 @@ Código: vistas en `src/routes/` con `src/components/reporteria/` (`Marco`: enca
 - Sin pruebas automáticas: cargar un Excel de punta a punta (tampoco con `admin:cargar` delegado), el contenido de los Excel descargados y los gráficos.
 - Al terminar una funcionalidad, actualizar las secciones de arriba (mapa, modelo, pendientes) en el mismo commit.
 
+## Ideas para después de la migración
+
+Conversadas con el dueño el 2026-12-29 y **solo anotadas: nada está aprobado ni construido; no empezar ninguna sin que la pida.** La migración es el paso previsto de la app a la arquitectura AWS del banco, con los datos posiblemente en su RDS Postgres. (La regla de no proponer sincronización es sobre el monolito, no sobre esto.)
+
+- **Microsoft Lists en vez del Excel** (la idea elegida). El jefe busca una herramienta nueva para presentar y prefiere que los datos oficiales estén fuera de una base de datos por ahora. El equipo llenaría Lists, en el Microsoft 365 de Efectibank, y la web lo leería a su Postgres, que queda como copia de lectura (búsqueda, filtros y permisos salen de ahí). Falta que el jefe sepa que el dashboard ya guarda hoy una copia en Neon.
+  - Listas: conservar `SOLEQ_…` y `TAR_…` sin repetidos y los nombres de columna del Excel; estado, equipo y proyecto como opciones; fechas como fecha. Cada dato se llena en un solo lugar. Posible piloto: solo Tareas.
+  - Conexión: registro de aplicación en Entra ID, que hace o autoriza TI del banco, con Microsoft Graph, permiso de aplicación de solo lectura limitado a esas listas (`Lists.SelectedOperations.Selected`) o al sitio (`Sites.Selected`); además del consentimiento, TI debe asignarle la lista o el sitio. No pedir `Files.Read.All` ni `Sites.Read.All`. La credencial va como secreto del servidor y vence. Para crear y presentar las listas no hace falta el registro.
+- **Botón "Traer de OneDrive"** (alternativa si siguen con el Excel, que según el dueño está en un SharePoint de equipo): el servidor baja el archivo, el navegador lo lee y se muestra la misma revisión de Cargar Archivo. Automático y sin revisión pediría Workers Paid. Por comprobar: que el permiso limitado a un archivo (`Files.SelectedOperations.Selected`) permita descargarlo; Microsoft retira las URL de descarga preautenticadas desde el 2027-04-01.
+- **Pestaña Tablero** (tareas como tarjetas que se mueven y editan en la web): aplazada, porque guardaría los datos en la base. Si se hace, Cargar Archivo tiene que dejar de tocar las tareas: hoy el Excel reemplazaría lo editado.
+- **Al pasar a AWS:** los datos, usuarios y permisos se pasan de Postgres a Postgres; la app necesita adaptar el despliegue y la conexión, porque hoy usa Cloudflare Workers e Hyperdrive.
+
 ## Stack
 
 TanStack Start (React 19, file-based routing in `src/routes/`) deployed to Cloudflare Workers via SST (`sst.config.ts`) + `@cloudflare/vite-plugin`. Don't add a `wrangler.jsonc`: SST refuses to deploy if one exists and passes its own via `SST_WRANGLER_PATH` (`vite.config.ts`). Cloudflare credentials (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_DEFAULT_ACCOUNT_ID`) live in `.env`, which SST loads automatically. Drizzle ORM on Postgres (`pg`), Tailwind v4 (base only), `d3-scale` for charts, ExcelJS + JSZip to read the Excel in the browser, Zod 4. Package manager is **npm**.
