@@ -15,5 +15,8 @@ todos.json
 # Capturas y logs del MCP de Playwright
 .playwright-mcp/
 
+# Capturas de las pruebas que fallan
+test-results/
+
 # SST
 .sst

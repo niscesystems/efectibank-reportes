@@ -35,6 +35,9 @@ Todos los de base de datos leen `DATABASE_URL` de `.env.local` (y si no está, d
 | `npm run lint` / `npm run format` | Solo lint o solo formato. |
 | `npm run build` | Compila el sitio (lo hace también el despliegue). |
 | `npx tsc --noEmit` | Revisa los tipos (no tiene script propio). |
+| `npm run pruebas` | Pruebas de permisos, roles, usuarios y vista previa (cerca de un minuto). `npm run pruebas -- roles` corre solo ese archivo de `tests/`. |
+
+Las pruebas crean su propia base temporal en tu computadora con datos inventados y la borran al terminar: no usan `.env.local` ni tocan producción. Necesitan PostgreSQL (en Mac, `brew install postgresql@18`; no hace falta iniciarlo) y Google Chrome instalados.
 
 ### Base de datos
 

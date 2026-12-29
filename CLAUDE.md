@@ -68,7 +68,7 @@ Código: vistas en `src/routes/` con `src/components/reporteria/` (`Marco`: enca
 - **Permisos sin fechas, para después** (el dueño lo aplazó el 2026-12-29; hoy no afecta a nadie, porque el Lector tiene todas las fechas). Tres casos, con lo recomendado: (1) el gráfico "Pases a producción por mes" para quien no tiene Fecha de producción: sigue la búsqueda y los filtros, así que con una sola solicitud muestra en qué mes salió; ocultarlo, también en su Excel. (2) "Reportes Producción" para quien no tiene ni la Fecha de producción ni la tentativa: se queda sin su filtro y lista todos los registros con ese título; ocultarlo solo si faltan las dos, con el motivo en `sinEfecto`. (3) "Reporte iniciativas": lo mismo que (2). Los otros dos predeterminados conservan sus demás filtros.
 - **Fecha requerida y Fecha tentativa de TI:** la migración `fechas_requerida_y_ti` se aplicó el 2026-12-28 en la base compartida; el código está desplegado; falta que el equipo las llene en el Excel (ese día venían vacías). Un Excel sin esos encabezados las deja vacías al aplicarlo, como cualquier otra columna que falte.
 - Sin límite de intentos de login ni recuperación de contraseña por correo (la resetea un admin).
-- No hay tests.
+- Sin pruebas automáticas: cargar un Excel de punta a punta (tampoco con `admin:cargar` delegado), el contenido de los Excel descargados y los gráficos.
 - Al terminar una funcionalidad, actualizar las secciones de arriba (mapa, modelo, pendientes) en el mismo commit.
 
 ## Stack
@@ -89,7 +89,19 @@ La referencia de scripts para personas (puesta en marcha, usuarios, producción)
 - `npm run db:contrasena -- <usuario o correo>`: asigna una contraseña a un usuario que ya existe (la pide dos veces sin mostrarla, o la toma de `CONTRASENA`) y cierra sus sesiones. Como `password:hash` de ALSI, pero la guarda directo.
 - `npm run db:stage -- <stage> <db:estado|db:migrate|db:importar|db:root|db:usuario|db:contrasena> [-- args]`: corre ese script contra la base del stage, con la conexión del secreto `DatabaseUrl` de SST (no se escribe en archivos). Para producción: `db:estado` primero, luego `db:migrate`.
 - `npx sst deploy --stage dev|production`: deploy to Cloudflare via SST (`sst.config.ts`). Outward-facing; ask before running.
-- There is no test framework set up yet.
+- `npm run pruebas`: pruebas automáticas (ver "Pruebas"). `npm run pruebas -- roles` corre un solo archivo; `-- -g "vista previa"`, por nombre.
+
+## Pruebas
+
+En `tests/`, con Playwright (2026-12-29). **No volver a escribirlas ni armar otro entorno a mano**: correr `npm run pruebas` (cerca de un minuto) al cambiar permisos, roles, usuarios, sesión, vista previa o las funciones de `src/server/`; para un texto o un color no hace falta. Al agregar un permiso o una regla de acceso, sumar su prueba al archivo que corresponda.
+
+- `logica.spec.ts`: las reglas de `src/lib/cuenta.ts` (qué rige, dependencias, `cubre`, filtros permitidos), sin navegador.
+- `funciones.spec.ts`: qué ve cada quien en cada pestaña y qué niega el servidor (Excel, ficha, fechas).
+- `roles.spec.ts`: login, usuarios, roles, permisos personalizados e intentos de darse más permisos llamando directo al servidor.
+- `vista.spec.ts`: la vista previa y que no escriba nada.
+- `datos.ts` (personas y solicitudes inventadas; nunca datos del banco), `base.ts` (`entrar("ana.lectora")` abre una sesión; `enviar` repite una llamada saltándose la pantalla) y `entorno.ts`.
+
+**Nunca tocan la base real:** `entorno.ts` crea un Postgres temporal en 127.0.0.1, le aplica las migraciones y corre la web sobre una copia del código sin ningún `.env`; al terminar borra todo. No cambiar eso para que use `.env.local`, que apunta a producción. Cada prueba vuelve a sembrar sus datos, así que no dependen del orden. Necesitan PostgreSQL (si no lo encuentra, `PG_BIN`) y Google Chrome instalados; no hace falta tenerlos corriendo. Una prueba que falla deja su captura en `test-results/`.
 
 ## Conventions
 
