@@ -1,25 +1,24 @@
-// Pestaña "Tareas Solicitudes" (port de filtros.js de la web original): todas
-// las filas de la hoja Tareas, tengan o no registro, con su vista, búsqueda y
-// orden propios, y el panel "Filtros de tareas" a la derecha. Los filtros de
-// solicitudes no se aplican aquí.
+// Pestaña "Tareas Solicitudes": la hoja Tareas agrupada por solicitud (a pedido
+// del dueño, 2026-12-28; la web original mostraba una fila por tarea), con el
+// número de pendientes, y al abrir una fila todas sus tareas. La vista, la
+// búsqueda y el panel "Filtros de tareas" son del original (filtros.js). Los
+// filtros de solicitudes no se aplican aquí.
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
 	atajos,
 	esVacio,
 	type FiltrosTareas,
 	fmt,
+	type GrupoTareas,
 	sigOrden,
 	TS_LBL,
 	TS_SEGS,
-	TS_VISIBLES,
-	TS_W,
 	tsElim,
 	tsPend,
 } from "#/lib/balas";
 import type { Tareas as DatosTareas } from "#/server/balas";
-import { BarraH } from "./BarraH";
-import { Encabezado } from "./Detalle";
+import { Encabezado, useAbiertas } from "./Detalle";
 import { EnlaceSol } from "./Ficha";
 import { IconoBorrar, Lista } from "./PanelFiltros";
 
@@ -29,17 +28,27 @@ type Props = {
 	actualizar: (cambios: Partial<FiltrosTareas>) => void;
 };
 
+// Las columnas que pidió el dueño al abrir una solicitud.
+const COLS_DETALLE = [
+	"tarea",
+	"Responsable",
+	"estado_tarea_solicitud",
+	"fecha_fin_tarea",
+	"Comentarios",
+] as const;
+
 export function Tareas({ datos, f, actualizar }: Props) {
-	const tabla = useRef<HTMLDivElement>(null);
+	const { abiertas, alternar } = useAbiertas();
 	const n = datos.nFiltros;
+	const g = datos.grupos.length;
+	const pend = datos.grupos.reduce((s, x) => s + x.pend, 0);
 	const conteo = datos.total
-		? `${fmt(datos.filas.length)} de ${fmt(datos.total)} tareas · ${fmt(datos.pend)} pendientes · ${fmt(datos.sin)} sin SOL` +
+		? `${fmt(g)} ${g === 1 ? "solicitud o tema" : "solicitudes o temas"} · ${fmt(pend)} ${pend === 1 ? "tarea pendiente" : "tareas pendientes"}` +
 			(n
 				? ` · ${n} ${n === 1 ? "filtro de tareas aplicado" : "filtros de tareas aplicados"}`
 				: "") +
-			". Las eliminadas se ven tachadas."
+			"."
 		: "La hoja Tareas no tiene tareas o no se encontró en el archivo.";
-	const cols = datos.total ? TS_VISIBLES : [];
 
 	return (
 		<section id="tareas-solicitudes" role="tabpanel" aria-labelledby="ts-t">
@@ -47,9 +56,7 @@ export function Tareas({ datos, f, actualizar }: Props) {
 				<h2 className="rp-h2" id="ts-t">
 					Tareas
 				</h2>
-				<p className="rp-sub">
-					Todas las filas de la hoja Tareas, tengan o no registro.
-				</p>
+				<p className="rp-sub">Toca una solicitud para ver todas sus tareas.</p>
 				{/* No se ve (a pedido del dueño, 2026-12-24); queda para lectores de
 				    pantalla y Claude en Chrome. */}
 				<p className="sr-only">
@@ -76,75 +83,145 @@ export function Tareas({ datos, f, actualizar }: Props) {
 				<BuscarTareas q={f.tq} onCambio={(tq) => actualizar({ tq })} />
 			</div>
 			<p className="rp-cnt">{conteo}</p>
-			<BarraH tabla={tabla} id="tw-tareas" />
-			<div className="rp-tablewrap" id="tw-tareas" ref={tabla}>
-				<table className="rp-table" id="tabla-tareas">
-					<caption className="sr-only">Tareas: {conteo}</caption>
-					<thead>
-						<tr>
-							{cols.map((k) => (
-								<Encabezado
-									key={k}
-									k={k}
-									texto={TS_LBL[k]}
-									ord={f.tord}
-									onOrden={() => actualizar({ tord: sigOrden(f.tord, k) })}
-								/>
-							))}
-						</tr>
-					</thead>
-					<tbody>
-						{!cols.length ? null : !datos.filas.length ? (
+			{datos.total ? (
+				<div className="rp-tablewrap tp">
+					<table className="rp-table tp-t" id="tabla-tareas">
+						<caption className="sr-only">
+							Tareas por solicitud: {conteo}
+						</caption>
+						<thead>
 							<tr>
-								<td className="vacio" colSpan={cols.length}>
-									Ninguna tarea coincide. Cambia la vista, borra la búsqueda o
-									usa “Borrar todas” en el panel de la derecha.
-								</td>
+								{(["solicitud", "nombre_solicitud"] as const).map((k) => (
+									<Encabezado
+										key={k}
+										k={k}
+										texto={TS_LBL[k]}
+										ord={f.tord}
+										onOrden={() => actualizar({ tord: sigOrden(f.tord, k) })}
+									/>
+								))}
+								<th scope="col" className="tp-num">
+									Tareas<span className="sr-only"> pendientes</span>
+								</th>
 							</tr>
-						) : (
-							datos.filas.map((r) => (
-								<tr key={r.fila} className={tsElim(r) ? "ts-elim" : undefined}>
-									{cols.map((k) => {
-										const v = r[k] || "";
-										if (k === "solicitud")
-											return esVacio(v) ? (
-												<td key={k}>
-													<span className="ts-sinsol">Tareas sin SOL</span>
-												</td>
-											) : (
-												<td key={k} className="id">
-													<EnlaceSol sol={v.trim()} />
-												</td>
-											);
-										if (k === "id_tarea" || k === "id_solicitud_equipo")
-											return (
-												<td key={k} className={v ? "cod" : "vacio"}>
-													{v || "—"}
-												</td>
-											);
-										if (k === "estado_tarea_solicitud")
-											return (
-												<td key={k}>
-													<span
-														className={`rp-tst ${tsPend(r) ? "pend" : "ok"}`}
-													>
-														{v || "Sin estado"}
-													</span>
-												</td>
-											);
-										return (
-											<td key={k} className={TS_W.has(k) ? "w" : undefined}>
-												{v}
-											</td>
-										);
-									})}
+						</thead>
+						<tbody>
+							{!g ? (
+								<tr>
+									<td className="vacio" colSpan={3}>
+										Ninguna tarea coincide. Cambia la vista, borra la búsqueda o
+										usa “Borrar todas” en el panel de filtros.
+									</td>
 								</tr>
-							))
-						)}
-					</tbody>
-				</table>
-			</div>
+							) : (
+								datos.grupos.map((x) => (
+									<Grupo
+										key={x.clave}
+										g={x}
+										abierto={abiertas.has(x.clave)}
+										alternar={() => alternar(x.clave)}
+									/>
+								))
+							)}
+						</tbody>
+					</table>
+				</div>
+			) : null}
 		</section>
+	);
+}
+
+// Una solicitud y, abierta, sus tareas. El botón del número cubre toda la fila
+// (reporteria-app.css): se abre tocando en cualquier parte menos en el número de
+// solicitud, que lleva a su ficha.
+function Grupo({
+	g,
+	abierto,
+	alternar,
+}: {
+	g: GrupoTareas;
+	abierto: boolean;
+	alternar: () => void;
+}) {
+	const n = g.tareas.length;
+	const nombre = g.nombre || "Sin nombre";
+	const cuantas = `${n} ${n === 1 ? "tarea" : "tareas"}`;
+	const texto = g.pend
+		? `${g.pend} ${g.pend === 1 ? "pendiente" : "pendientes"} de ${cuantas}`
+		: `${cuantas}, ninguna pendiente`;
+	return (
+		<Fragment>
+			<tr className={`tp-fila${abierto ? " on" : ""}`}>
+				<td className="id">
+					{g.solicitud ? (
+						<EnlaceSol sol={g.solicitud} />
+					) : (
+						<span className="tp-sinsol">Sin SOL</span>
+					)}
+				</td>
+				<td className="tp-nom">{nombre}</td>
+				<td className="tp-num">
+					<button
+						type="button"
+						className="tp-btn"
+						aria-expanded={abierto}
+						aria-label={`${nombre}: ${texto}`}
+						title={texto}
+						onClick={alternar}
+					>
+						<b className={g.pend ? undefined : "ok"}>{g.pend || "✓"}</b>
+						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+							<path d="M2.5 5h11L8 12z" fill="currentColor" />
+						</svg>
+					</button>
+				</td>
+			</tr>
+			{abierto ? (
+				<tr className="tp-det">
+					<td colSpan={3}>
+						<table className="tp-sub">
+							<caption className="sr-only">Tareas de {nombre}</caption>
+							<thead>
+								<tr>
+									{COLS_DETALLE.map((c) => (
+										<th key={c} scope="col">
+											{TS_LBL[c]}
+										</th>
+									))}
+								</tr>
+							</thead>
+							<tbody>
+								{g.tareas.map((r) => {
+									const v = (c: (typeof COLS_DETALLE)[number]) =>
+										esVacio(r[c]) ? "—" : r[c];
+									const sinEstado = esVacio(r.estado_tarea_solicitud);
+									return (
+										<tr
+											key={r.fila}
+											className={tsElim(r) ? "ts-elim" : undefined}
+										>
+											<td>{v("tarea")}</td>
+											<td data-l={TS_LBL.Responsable}>{v("Responsable")}</td>
+											<td>
+												<span
+													className={`rp-tst ${sinEstado ? "sin" : tsPend(r) ? "pend" : "ok"}`}
+												>
+													{sinEstado ? "Sin estado" : r.estado_tarea_solicitud}
+												</span>
+											</td>
+											<td data-l={TS_LBL.fecha_fin_tarea}>
+												{v("fecha_fin_tarea")}
+											</td>
+											<td>{esVacio(r.Comentarios) ? "" : r.Comentarios}</td>
+										</tr>
+									);
+								})}
+							</tbody>
+						</table>
+					</td>
+				</tr>
+			) : null}
+		</Fragment>
 	);
 }
 

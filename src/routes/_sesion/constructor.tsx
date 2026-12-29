@@ -15,7 +15,7 @@ import {
 } from "#/components/reporteria/Constructor";
 import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
-import { colfAlEntrar, sinFechasOcultas } from "#/lib/balas";
+import { colfAlEntrar, colsDeExcel, sinFechasOcultas } from "#/lib/balas";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/constructor")({
@@ -50,13 +50,7 @@ export const Route = createFileRoute("/_sesion/constructor")({
 });
 
 function PaginaConstructor() {
-	const {
-		cols: _cols,
-		rcols: cols,
-		vcols: _vcols,
-		rep,
-		...pedido
-	} = Route.useSearch();
+	const { cols: _cols, rcols: cols, rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	const guardados = useGuardados();
@@ -76,14 +70,28 @@ function PaginaConstructor() {
 					cols,
 					fechas,
 				);
+				const visibles = colsDeExcel(verCols);
+				const heads = Object.fromEntries(visibles.map((k) => [k, titulo(k)]));
+				// Este reporte muestra además las tareas pendientes de cada registro.
+				const pendientes = reporte.tipo === "predef" && !!reporte.pendientes;
+				const rows = await obtenerFilasExcel({
+					data: { ...filtros, desde: "constructor", pendientes },
+				});
+				if (!pendientes)
+					return {
+						modo: "detalle",
+						nombre: reporte.t,
+						rows,
+						cols: visibles,
+						heads,
+					};
+				const { hojaPendientes } = await import("#/lib/excel/hojas");
+				const hoja = hojaPendientes(reporte.t, rows, visibles, heads);
 				return {
-					modo: "detalle",
+					modo: "vista",
 					nombre: reporte.t,
-					rows: await obtenerFilasExcel({
-						data: { ...filtros, desde: "constructor" },
-					}),
-					cols: verCols,
-					heads: Object.fromEntries(verCols.map((k) => [k, titulo(k)])),
+					hojas: [hoja],
+					listo: `Excel listo: ${hoja.nota}.`,
 				};
 			}}
 		>

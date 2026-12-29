@@ -41,7 +41,7 @@ export function PanelFiltros({
 	actualizar,
 	sinBuscador = false,
 }: Props & {
-	// La pestaña lo muestra fuera del panel (Vista Gerencia).
+	// La pestaña lo muestra fuera del panel (Solicitudes).
 	sinBuscador?: boolean;
 }) {
 	return (
@@ -60,7 +60,7 @@ export function PanelFiltros({
 }
 
 // Búsqueda y "Limpiar filtros" (quita también la búsqueda). Va al inicio del
-// panel; en Vista Gerencia, donde el panel empieza oculto, arriba del título y sin
+// panel; en Solicitudes, donde el panel empieza oculto, arriba del título y sin
 // "Limpiar filtros" (a pedido del dueño, 2026-12-28: ahí están "Quitar estados" y,
 // en el panel, "Borrar todas").
 export function Buscador({
@@ -74,7 +74,7 @@ export function Buscador({
 				<Buscar
 					q={filtros.q}
 					onCambio={(q) => actualizar({ q })}
-					// En Vista Gerencia el texto no menciona el equipo (a pedido del
+					// En Solicitudes el texto no menciona el equipo (a pedido del
 					// dueño, 2026-12-28), aunque la búsqueda también lo mira.
 					ayuda={
 						sinLimpiar

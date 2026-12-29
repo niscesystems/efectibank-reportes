@@ -7,8 +7,8 @@ import {
 import { useFechas } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
 import { Resumen } from "#/components/reporteria/Resumen";
-import { columnasVisibles, lbl, sinFechasOcultas } from "#/lib/balas";
-import { obtenerFilasExcel, obtenerResumen } from "#/server/balas";
+import { filtroTexto, fmt, sinFechasOcultas } from "#/lib/balas";
+import { obtenerResumen } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/resumen")({
 	validateSearch: busquedaSchema,
@@ -24,9 +24,8 @@ export const Route = createFileRoute("/_sesion/resumen")({
 
 function PaginaResumen() {
 	const {
-		cols,
+		cols: _cols,
 		rcols: _rcols,
-		vcols: _vcols,
 		rep: _rep,
 		...pedido
 	} = Route.useSearch();
@@ -43,15 +42,14 @@ function PaginaResumen() {
 			filtros={filtros}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
-				const visibles = columnasVisibles(cols, fechas);
+				const { hojasResumen } = await import("#/lib/excel/hojas");
 				return {
-					modo: "resumen",
+					modo: "vista",
 					nombre: "Resumen",
-					rows: await obtenerFilasExcel({
-						data: { ...filtros, desde: "resumen" },
-					}),
-					cols: visibles,
-					heads: Object.fromEntries(visibles.map((k) => [k, lbl(k)])),
+					hojas: hojasResumen(datos),
+					listo: `Excel listo: resumen de ${fmt(datos.filtradas)} registros.`,
+					// El orden de las tablas no cambia el resumen.
+					filtros: filtroTexto({ ...filtros, ord: "" }),
 				};
 			}}
 		>

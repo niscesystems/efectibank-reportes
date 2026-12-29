@@ -179,11 +179,6 @@ body {
 	font-size: 13px;
 	color: var(--muted);
 }
-.rp .fx-cod {
-	margin-left: auto;
-	font-size: 12px;
-	color: var(--label);
-}
 /* Recorrido de fechas: un punto por hito, lleno si tiene fecha. Una columna
    por hito que se muestra (son menos si el rol no ve todas las fechas). */
 .rp .fx-hitos {
@@ -309,10 +304,17 @@ body {
 	font-size: 12px;
 	color: var(--muted);
 }
+.rp .fx-t2 b {
+	color: var(--navy);
+	font-weight: 500;
+}
 .rp .fx-t3 {
 	margin: 4px 0 0;
 	font-size: 12.5px;
 	line-height: 1.4;
+}
+.rp .fx-t3-k {
+	color: var(--label);
 }
 .rp .fx-aviso {
 	margin: 4px 0 0;
@@ -779,7 +781,7 @@ body {
 	border-color: var(--line);
 }
 
-/* --- Vista Gerencia: el buscador va arriba del título y no en el panel, que
+/* --- Solicitudes: el buscador va arriba del título y no en el panel, que
    empieza oculto (a pedido del dueño, 2026-12-28) --------------------------- */
 .rp .rp-buscar {
 	display: flex;
@@ -1717,9 +1719,234 @@ body {
 	}
 }
 
-/* --- Vista Gerencia y Solicitudes en celular (a pedido del dueño, 2026-12-28) --
+/* --- Tareas agrupadas por solicitud (a pedido del dueño, 2026-12-28) --------- */
+.rp .tp-t {
+	width: 100%;
+	min-width: 0;
+}
+.rp .tp-t .tp-num {
+	width: 130px;
+	text-align: center;
+}
+.rp .tp-t > thead th:first-child {
+	width: 130px;
+}
+.rp .tp-fila {
+	position: relative;
+}
+.rp .tp-fila > td {
+	vertical-align: middle;
+}
+.rp .tp-fila > .tp-nom {
+	white-space: normal;
+}
+.rp .tp-fila:hover > td {
+	background: #f7f9fb;
+}
+.rp .tp-fila.on > td,
+.rp .tp-det > td {
+	background: #e8f1f8;
+}
+.rp .tp-fila.on > td {
+	border-bottom-color: transparent;
+}
+.rp .tp-sinsol {
+	color: var(--label);
+	font-weight: 500;
+}
+.rp .tp-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 16px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--navy);
+	font: inherit;
+	cursor: pointer;
+}
+/* El botón cubre la fila; el enlace a la ficha queda encima. */
+.rp .tp-btn::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.rp .tp-btn:focus-visible {
+	outline: none;
+}
+.rp .tp-btn:focus-visible::after {
+	outline: 2px solid var(--link);
+	outline-offset: -3px;
+}
+.rp .tp-fila .fx-enlace {
+	position: relative;
+	z-index: 1;
+}
+.rp .tp-btn b {
+	min-width: 20px;
+	color: #d96500;
+	font-size: 19px;
+	line-height: 1.2;
+	font-weight: 700;
+}
+.rp .tp-btn b.ok {
+	color: #0b6b46;
+}
+.rp .tp-btn[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.rp .tp-det > td {
+	padding: 0 16px 18px 140px;
+	white-space: normal;
+}
+.rp .tp-sub {
+	width: 100%;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-collapse: separate;
+	border-spacing: 0;
+	border-radius: 10px;
+	background: #fff;
+	font-size: 13px;
+}
+.rp .tp-sub th {
+	position: static;
+	padding: 9px 12px;
+	border: 0;
+	background: var(--navy);
+	color: #fff;
+	font-weight: 600;
+}
+.rp .tp-sub td {
+	padding: 9px 12px;
+	border: 0;
+	border-top: 1px solid var(--line);
+	white-space: normal;
+}
+.rp .tp-sub td[data-l] {
+	white-space: nowrap;
+}
+.rp .rp-tst.sin {
+	background: #e6ebf0;
+	color: #41566a;
+	white-space: nowrap;
+}
+/* Con el panel de filtros abierto queda poco ancho: las tareas usan toda la fila. */
+.rp .tp {
+	container-type: inline-size;
+}
+@container (max-width: 760px) {
+	.rp .tp-t .tp-num,
+	.rp .tp-t > thead th:first-child {
+		width: 90px;
+	}
+	.rp .tp-det > td {
+		padding: 0 10px 12px;
+	}
+}
+@media (max-width: 640px) {
+	.rp .ts-bar .rp-seg {
+		height: 48px;
+		max-width: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.rp .ts-bar .rp-seg button {
+		flex: none;
+		height: 40px;
+		white-space: nowrap;
+	}
+	.rp .ts-q {
+		flex-basis: 100%;
+		max-width: none;
+		height: 44px;
+		font-size: 16px;
+	}
+	.rp .tp {
+		max-height: none;
+	}
+	.rp .tp-t,
+	.rp .tp-t > tbody,
+	.rp .tp-det,
+	.rp .tp-det > td,
+	.rp .tp-sub,
+	.rp .tp-sub tbody {
+		display: block;
+	}
+	.rp .tp-t > thead,
+	.rp .tp-sub thead {
+		display: none;
+	}
+	.rp .tp-fila {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 2px 12px;
+		min-height: 64px;
+		padding: 10px 14px;
+		border-top: 1px solid var(--line);
+	}
+	.rp .tp-t > tbody > .tp-fila:first-child {
+		border-top: 0;
+	}
+	.rp .tp-fila.on {
+		background: #e8f1f8;
+	}
+	.rp .tp-fila > td {
+		grid-column: 1;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-size: 13px;
+	}
+	.rp .tp-fila > .tp-nom {
+		font-size: 15px;
+		font-weight: 500;
+	}
+	.rp .tp-t .tp-fila > .tp-num {
+		grid-column: 2;
+		grid-row: 1 / 3;
+		width: auto;
+	}
+	.rp .tp-det > td {
+		padding: 0 10px 12px;
+		border: 0;
+	}
+	.rp .tp-sub tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 14px;
+		padding: 10px 12px;
+	}
+	.rp .tp-sub tr + tr {
+		border-top: 1px solid var(--line);
+	}
+	.rp .tp-sub td {
+		padding: 0;
+		border: 0;
+		overflow-wrap: anywhere;
+	}
+	.rp .tp-sub td:first-child {
+		flex: 1 1 100%;
+		font-size: 14px;
+		font-weight: 500;
+	}
+	.rp .tp-sub td:last-child {
+		flex: 1 1 100%;
+	}
+	.rp .tp-sub td:empty {
+		display: none;
+	}
+	.rp .tp-sub td[data-l]::before {
+		content: attr(data-l) ": ";
+		color: var(--label);
+	}
+}
+
+/* --- Solicitudes en celular (a pedido del dueño, 2026-12-28) -----------------
    La cabecera compacta va en todas las pestañas, Mi perfil y Usuarios (clase
-   mov); el resto, solo en esas dos (clase ger en Marco): periodo en una fila
+   mov); el resto, solo en Solicitudes (clase ger en Marco): periodo en una fila
    que se desliza, los estados en dos columnas y una tarjeta por registro. Las
    tarjetas son la misma tabla: respetan Columnas visibles y el paginado. */
 .rp .rc-tit,

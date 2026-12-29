@@ -1,4 +1,9 @@
+// Solicitudes. Es la que se llamaba Vista Gerencia: el 2026-12-29 el dueño quitó
+// la anterior y le dio su nombre. El panel de filtros empieza siempre oculto; el
+// buscador va arriba y debajo el periodo y el filtro por estado.
+
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+import type { z } from "zod";
 import {
 	busquedaSchema,
 	porDefecto,
@@ -7,24 +12,34 @@ import {
 import { useFechas } from "#/components/reporteria/Cuenta";
 import { Detalle } from "#/components/reporteria/Detalle";
 import { Marco } from "#/components/reporteria/Marco";
+import { Buscador } from "#/components/reporteria/PanelFiltros";
+import { Periodo } from "#/components/reporteria/Periodo";
+import { Recorrido } from "#/components/reporteria/Recorrido";
 import {
+	colsDeExcel,
 	columnasVisibles,
 	lbl,
+	perSchema,
 	sinFechasOcultas,
 	sonPorDefecto,
 } from "#/lib/balas";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
+// El periodo (per) es solo de esta pestaña.
+const schema = busquedaSchema.extend({ per: perSchema });
+type BusquedaDetalle = z.infer<typeof schema>;
+
 export const Route = createFileRoute("/_sesion/")({
-	validateSearch: busquedaSchema,
+	validateSearch: schema,
 	search: { middlewares: [stripSearchParams(porDefecto)] },
 	// Mostrar u ocultar columnas no vuelve a pedir datos.
-	loaderDeps: ({ search: { q, colf, fechaop, ord, pag } }) => ({
+	loaderDeps: ({ search: { q, colf, fechaop, ord, pag, per } }) => ({
 		q,
 		colf,
 		fechaop,
 		ord,
 		pag,
+		per,
 	}),
 	loader: ({ deps }) => obtenerDetalle({ data: { ...deps, desde: "detalle" } }),
 	head: () => ({
@@ -34,15 +49,9 @@ export const Route = createFileRoute("/_sesion/")({
 });
 
 function PaginaDetalle() {
-	const {
-		cols,
-		rcols: _rcols,
-		vcols: _vcols,
-		rep: _rep,
-		...pedido
-	} = Route.useSearch();
+	const { cols, rcols: _rcols, rep: _rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
-	const actualizar = useActualizar();
+	const actualizar = useActualizar<BusquedaDetalle>();
 	// Las fechas que no permite su rol tampoco van como columnas del Excel.
 	const fechas = useFechas();
 	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
@@ -50,11 +59,12 @@ function PaginaDetalle() {
 	return (
 		<Marco
 			pestana="detalle"
+			panelOculto
 			datos={datos}
 			filtros={filtros}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
-				const visibles = columnasVisibles(cols, fechas);
+				const visibles = colsDeExcel(columnasVisibles(cols, fechas));
 				return {
 					modo: "detalle",
 					nombre: "Solicitudes",
@@ -68,6 +78,23 @@ function PaginaDetalle() {
 		>
 			<Detalle
 				titulo="Solicitudes"
+				buscador={
+					<Buscador filtros={filtros} actualizar={actualizar} sinLimpiar />
+				}
+				estados={
+					<>
+						<Periodo
+							filtros={filtros}
+							sinFecha={datos.sinFechaPeriodo}
+							actualizar={actualizar}
+						/>
+						<Recorrido
+							segmentos={datos.segmentos}
+							filtros={filtros}
+							actualizar={actualizar}
+						/>
+					</>
+				}
 				datos={datos}
 				filtros={filtros}
 				cols={cols}

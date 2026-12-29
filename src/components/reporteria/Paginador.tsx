@@ -1,4 +1,4 @@
-// Páginas de la tabla de Solicitudes, Vista Gerencia y Reportes (a pedido del
+// Páginas de la tabla de Solicitudes y Reportes (a pedido del
 // dueño, 2026-12-28; el original solo mostraba las primeras 300 filas). El
 // servidor manda una página por vez; la elegida va en el parámetro pag de la URL.
 

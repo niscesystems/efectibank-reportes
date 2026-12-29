@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Database } from "#/db";
 import { cargas, glosario, registros, tareas } from "#/db/schema";
 import {
+	agruparTareas,
 	aIso,
 	type Col,
 	type Colf,
@@ -20,8 +21,10 @@ import {
 	filtrar,
 	filtrarTareas,
 	filtrosSchema,
+	type GrupoTareas,
 	type InfoTareas,
 	nFiltrosTareas,
+	nGrupos,
 	ordenar,
 	ordenarTareas,
 	pagSchema,
@@ -36,9 +39,7 @@ import {
 	TS_VISTAS,
 	type TsVista,
 	tareasSchema,
-	tsElim,
 	tsKey,
-	tsPend,
 } from "#/lib/balas";
 import type { Usuario } from "#/lib/cuenta";
 import { conSesion } from "./acceso";
@@ -317,11 +318,11 @@ function porEstado(vista: Fila[]) {
 		.sort((a, b) => b.n - a.n);
 }
 
-// Detalle, su copia (Vista Gerencia) y Constructor piden las mismas filas, pero cada uno dice desde qué
+// Detalle y Constructor piden las mismas filas, pero cada uno dice desde qué
 // pestaña las pide y el servidor comprueba esa: si su rol no la tiene, redirige
 // a la primera que sí (aunque tenga la otra).
 const detalleSchema = filtrosSchema.extend({
-	desde: z.enum(["detalle", "gerencia", "constructor"]),
+	desde: z.enum(["detalle", "constructor"]),
 	pag: pagSchema,
 	per: perSchema,
 });
@@ -379,36 +380,44 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 			}),
 	);
 
-// Campos que lee el libro del Resumen (bpLibroResumen en exportar.js): desde
-// Resumen no se manda nada más, así un rol que solo ve Resumen no recibe
-// comentarios, resúmenes ni las demás columnas de Detalle.
-const CAMPOS_RESUMEN = [
-	"id_solicitud",
-	"dirigido",
-	"estado",
-	"usuario",
-	"nombre_solicitud",
-	"fecha_produccion",
-] as const satisfies readonly Col[];
-
 const excelSchema = filtrosSchema.extend({
-	desde: z.enum(["detalle", "gerencia", "resumen", "constructor"]),
+	desde: z.enum(["detalle", "constructor"]),
 	per: perSchema,
+	// Reporte tareas pendientes: una fila por tarea pendiente del registro.
+	pendientes: z.boolean().default(false),
 });
 
-// Todas las filas de la vista (no solo la página de la tabla), para Descargar Excel.
+// Todas las filas de la vista (no solo la página de la tabla), para Descargar
+// Excel. "tareas" lleva lo que muestra el ícono junto al nombre: el número de
+// pendientes, ✓ si están todas concluidas o nada si no tiene.
 export const obtenerFilasExcel = createServerFn({ method: "GET" })
 	.validator(excelSchema)
 	.handler(
-		async ({ data: { desde, ...pedido } }): Promise<Record<string, string>[]> =>
+		async ({
+			data: { desde, pendientes, ...pedido },
+		}): Promise<Record<string, string | number>[]> =>
 			conSesion({ pestana: desde }, async (db, yo) => {
 				const hoja = await datosHoja(db);
 				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
 				const vista = ordenar(filtrar(filas, f), f.ord);
-				if (desde !== "resumen") return vista;
-				return vista.map((r) =>
-					Object.fromEntries(CAMPOS_RESUMEN.map((c) => [c, r[c]])),
-				);
+				return vista.flatMap((r) => {
+					const info = hoja.ts.porFila.get(r.fila);
+					const fila = { ...r, tareas: info ? info.pend || "✓" : "" };
+					const items = pendientes
+						? (info?.items ?? []).filter((t) => t.pend)
+						: [];
+					if (!items.length) return [fila];
+					return items.map((t) => ({
+						...fila,
+						"t:id_tarea": t.id_tarea,
+						"t:tarea": t.aviso ? `${t.tarea || "—"} (${t.aviso})` : t.tarea,
+						"t:estado_tarea_solicitud":
+							t.estado_tarea_solicitud || "Sin estado",
+						"t:fecha_fin_tarea": t.fecha_fin_tarea,
+						"t:Responsable": t.Responsable,
+						"t:Comentarios": t.Comentarios,
+					}));
+				});
 			}),
 	);
 
@@ -427,7 +436,7 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 	.handler(
 		async ({ data: sol }): Promise<Ficha> =>
 			conSesion(
-				{ pestana: ["detalle", "gerencia", "constructor", "tareas"] },
+				{ pestana: ["detalle", "constructor", "tareas"] },
 				async (db, yo) => {
 					const hoja = await datosHoja(db);
 					const { ts } = hoja;
@@ -544,9 +553,10 @@ export type Tareas = {
 	total: number;
 	vistas: { k: TsVista; t: string; n: number }[];
 	segmentos: Segmento[];
+	// Las tareas que cumplen los filtros (para el Excel) y sus solicitudes, que es
+	// lo que se ve.
 	filas: FilaTarea[];
-	pend: number;
-	sin: number;
+	grupos: GrupoTareas[];
 	nFiltros: number;
 	nSinFecha: number;
 };
@@ -625,12 +635,11 @@ export const obtenerTareas = createServerFn({ method: "GET" })
 					vistas: TS_VISTAS.map(([k, t, fn]) => ({
 						k,
 						t,
-						n: filas.filter(fn).length,
+						n: nGrupos(filas.filter(fn)),
 					})),
 					segmentos,
 					filas: vista,
-					pend: vista.filter((r) => tsPend(r) && !tsElim(r)).length,
-					sin: vista.filter((r) => esVacio(r.solicitud)).length,
+					grupos: agruparTareas(filas, vista, f),
 					nFiltros: nFiltrosTareas(f),
 					nSinFecha: filtrarTareas(filas, f, "fecha").filter((r) =>
 						esVacio(r.fecha_fin_tarea),

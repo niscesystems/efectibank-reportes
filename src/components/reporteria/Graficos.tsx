@@ -14,7 +14,7 @@ const COLORES = [
 	"#0071ce",
 	"#5b7082",
 ];
-const MESES = [
+export const MESES = [
 	"ene",
 	"feb",
 	"mar",
@@ -250,13 +250,10 @@ export function GraficoMes({ filas }: { filas: { mes: string; n: number }[] }) {
 }
 
 // Barras apiladas de registros por equipo y estado, con su leyenda.
-export function GraficoEquipo({
-	filas,
-}: {
-	filas: { dirigido: string; estado: string; n: number }[];
-}) {
-	const { ref, ancho } = useAncho();
-	const { mostrar, ocultar, nodo } = useTip(ref);
+// Filas y series del gráfico por equipo, en su orden. También los usa el Excel.
+export function tablaEquipos(
+	filas: { dirigido: string; estado: string; n: number }[],
+) {
 	const estados = [
 		"Producción",
 		"Pre-Producción",
@@ -273,18 +270,34 @@ export function GraficoEquipo({
 	const porClave = new Map(
 		filas.map((r) => [`${r.dirigido}|${r.estado}`, r.n]),
 	);
+	return {
+		estados,
+		equipos,
+		n: (eq: string, e: string) => porClave.get(`${eq}|${e}`) ?? 0,
+	};
+}
+export const colorDeSerie = (e: string, i: number) =>
+	EST_COLOR[e] ?? COLORES[i % COLORES.length];
+
+export function GraficoEquipo({
+	filas,
+}: {
+	filas: { dirigido: string; estado: string; n: number }[];
+}) {
+	const { ref, ancho } = useAncho();
+	const { mostrar, ocultar, nodo } = useTip(ref);
+	const { estados, equipos, n: cuantos } = tablaEquipos(filas);
 	const apiladas = equipos.map((eq) => {
 		let x0 = 0;
 		const segs = estados.map((e) => {
-			const n = porClave.get(`${eq}|${e}`) ?? 0;
+			const n = cuantos(eq, e);
 			const s = { e, n, x0 };
 			x0 += n;
 			return s;
 		});
 		return { eq, segs, total: x0 };
 	});
-	const color = (e: string, i: number) =>
-		EST_COLOR[e] ?? COLORES[i % COLORES.length];
+	const color = colorDeSerie;
 	const W = ancho || 600;
 	const bar = 24;
 	const gap = 10;

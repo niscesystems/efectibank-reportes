@@ -1,11 +1,9 @@
 // Pestaña "Resumen ejecutivo": estado de hoy y los cuatro gráficos, con los
 // mismos textos y tarjetas de la web original.
 
-import { EST_COLOR, fmt, pct } from "#/lib/balas";
+import { colorEstado, fmt, pct } from "#/lib/balas";
 import type { Resumen as DatosResumen } from "#/server/balas";
 import { BarrasH, GraficoEquipo, GraficoMes } from "./Graficos";
-
-const colorEstado = (e: string) => EST_COLOR[e] ?? "#9aa6b2";
 
 export function Resumen({ datos }: { datos: DatosResumen }) {
 	const prd = datos.porEstado.find((r) => r.estado === "Producción");

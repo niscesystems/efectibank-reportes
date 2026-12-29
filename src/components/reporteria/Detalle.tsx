@@ -1,6 +1,6 @@
 // Pestaña "Detalle de solicitudes" (port de filtros.js de la web original):
-// titular, columnas visibles y la tabla con sus tareas. La usan Solicitudes y su
-// copia, Vista Gerencia; `titulo` es el nombre de la pestaña.
+// titular, columnas visibles y la tabla con sus tareas. `titulo` es el
+// nombre de la pestaña.
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
@@ -28,10 +28,9 @@ import { Paginador, textoConteo } from "./Paginador";
 
 type Props = {
 	titulo: string;
-	// Lo que va arriba del título (Vista Gerencia: el buscador, que ahí no está en
-	// el panel).
-	buscador?: React.ReactNode;
-	// Lo que va bajo el título (Vista Gerencia: el filtro por estado).
+	// Lo que va arriba del título (el buscador, que aquí no está en el panel).
+	buscador: React.ReactNode;
+	// Lo que va bajo el título (el periodo y el filtro por estado).
 	estados?: React.ReactNode;
 	datos: DatosDetalle;
 	filtros: Filtros;
@@ -64,18 +63,16 @@ export function Detalle({
 	return (
 		<section id="detalle" role="tabpanel">
 			<div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-				{buscador ? <search className="rp-buscar">{buscador}</search> : null}
-				{/* En Vista Gerencia el nombre ya se ve en su pestaña: aquí queda solo
+				<search className="rp-buscar">{buscador}</search>
+				{/* El nombre ya se ve en su pestaña: aquí queda solo
 				    para lectores de pantalla (a pedido del dueño, 2026-12-28). */}
-				<div className={buscador ? "sr-only" : undefined}>
+				<div className="sr-only">
 					<h2 className="rp-h2">{titulo}</h2>
 					{/* El subtítulo y el titular no se ven (a pedido del dueño, 2026-12-24),
 					    pero quedan para lectores de pantalla y para Claude en Chrome. */}
 					<p className="sr-only">
 						Todas las columnas de la hoja Reqs_instalados_V1, con los filtros{" "}
-						{buscador
-							? "del botón Filtros y el buscador de arriba."
-							: "del panel de la derecha."}
+						del botón Filtros y el buscador de arriba.
 					</p>
 				</div>
 				{estados}

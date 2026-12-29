@@ -3,47 +3,24 @@
 // Solo se usa en el cliente, con import dinámico desde el botón.
 
 import { fmt, WIDE } from "#/lib/balas";
+import { escribirLibro, type LibroVista } from "./hojas";
 import { crearLibros, type FuenteLibro } from "./original/exportar.js";
 import { bpXlsx } from "./original/xlsx.js";
 
-export type { FuenteLibro };
+// "detalle" es la hoja de registros del original; "vista", las de hojas.ts.
+export type FuenteExcel = FuenteLibro | LibroVista;
 
 const iso = (d: Date) =>
 	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-// El original escribe el nombre del sitio en la banda del libro del Resumen
-// (Detalle, Constructor y Tareas bajan solo la tabla). Se cambia por el actual
-// (lo renombró el dueño el 2026-12-24) al escribir la celda, sin tocar la
-// copia literal de original/.
-type Escritor = {
-	put: (sh: unknown, r: number, c: number, v: unknown, s: unknown) => void;
-};
-const escritor = bpXlsx as Escritor;
-const conNombreActual: Escritor = {
-	...escritor,
-	put: (sh, r, c, v, s) =>
-		escritor.put(
-			sh,
-			r,
-			c,
-			typeof v === "string"
-				? v.replaceAll(
-						"Solicitudes – Balas de plata",
-						"Sistematización y Herramientas",
-					)
-				: v,
-			s,
-		),
-};
-
 // Genera el .xlsx y lo descarga. Devuelve el mensaje que muestra el original.
 export function descargarLibro(
-	src: FuenteLibro,
+	src: FuenteExcel,
 	ctx: { filtros: string[]; archivo: string | null },
 ) {
 	const { bpLibro } = crearLibros(
 		{
-			bpXlsx: conNombreActual,
+			bpXlsx,
 			bpFiltroTexto: () => ctx.filtros,
 			bpArchivo: ctx.archivo ? { nombre: ctx.archivo } : null,
 			bpFmt: fmt,
@@ -52,7 +29,8 @@ export function descargarLibro(
 		},
 		{ data: () => ({ status: "loading" }) },
 	);
-	const blob = bpLibro(src);
+	const blob =
+		src.modo === "vista" ? escribirLibro(src, ctx.filtros) : bpLibro(src);
 	const base = src.nombre
 		.normalize("NFD")
 		.replace(/[\u0300-\u036f]/g, "")
@@ -66,10 +44,7 @@ export function descargarLibro(
 	a.click();
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(url), 10_000);
-	const n = fmt(src.rows.length);
-	return src.modo === "tareas"
-		? `Excel listo: ${n} tareas.`
-		: src.modo === "resumen"
-			? `Excel listo: resumen de ${n} registros.`
-			: `Excel listo: ${n} registros.`;
+	return src.modo === "vista"
+		? src.listo
+		: `Excel listo: ${fmt(src.rows.length)} registros.`;
 }

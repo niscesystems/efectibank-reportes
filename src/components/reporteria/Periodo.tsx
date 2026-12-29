@@ -1,4 +1,4 @@
-// Periodo de Vista Gerencia (a pedido del dueño, 2026-12-28): una lista con la
+// Periodo de Solicitudes (a pedido del dueño, 2026-12-28): una lista con la
 // fecha que se mira, atajos y un rango. Actualiza los estados del recorrido y la
 // tabla. Va en el parámetro `per` de la URL, aparte de las fechas del panel, y
 // solo rige en esta pestaña.

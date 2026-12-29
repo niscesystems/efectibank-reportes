@@ -10,9 +10,8 @@ import { Marco } from "#/components/reporteria/Marco";
 import { PanelTareas, Tareas } from "#/components/reporteria/Tareas";
 import {
 	filtroTextoTareas,
+	fmt,
 	sinFechasOcultas,
-	TS_LBL,
-	TS_VISIBLES,
 	tareasPorDefecto,
 	tareasSchema,
 } from "#/lib/balas";
@@ -58,14 +57,17 @@ function PaginaTareas() {
 			datos={datos}
 			filtros={sinFechasOcultas({ q, colf, fechaop, ord }, fechas)}
 			actualizar={actualizar}
-			fuenteExcel={async () => ({
-				modo: "tareas",
-				nombre: "Tareas",
-				rows: datos.filas,
-				cols: datos.total ? [...TS_VISIBLES] : [],
-				heads: TS_LBL,
-				filtros: filtroTextoTareas(f),
-			})}
+			fuenteExcel={async () => {
+				const { hojaTareas } = await import("#/lib/excel/hojas");
+				const hoja = hojaTareas(datos.grupos);
+				return {
+					modo: "vista",
+					nombre: "Tareas",
+					hojas: [hoja],
+					listo: `Excel listo: ${fmt(hoja.filas.length)} tareas.`,
+					filtros: filtroTextoTareas(f),
+				};
+			}}
 			lateral={{
 				etiqueta: "Filtros de tareas",
 				contenido: <PanelTareas datos={datos} f={f} actualizar={actualizar} />,

@@ -1,14 +1,13 @@
 // Tipos de exportar.js copiado de la web original.
 
 export type FuenteLibro = {
-	// "detalle" (Detalle y Constructor), "resumen" o "tareas".
-	modo: "detalle" | "resumen" | "tareas";
+	// Solicitudes y Reportes; los otros modos del original ya no
+	// se usan (ver ../hojas.ts).
+	modo: "detalle";
 	nombre: string;
-	rows: Record<string, string>[];
+	rows: Record<string, string | number>[];
 	cols: string[];
 	heads: Record<string, string>;
-	// Solo en "tareas": los filtros de la pestaña, ya en texto.
-	filtros?: string[];
 };
 
 export type EntornoOriginal = {

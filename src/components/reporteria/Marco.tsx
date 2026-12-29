@@ -14,7 +14,7 @@ import {
 	tareasPorDefecto,
 } from "#/lib/balas";
 import { esAdmin, PESTANAS, type Pestana, SIN_PERMISO } from "#/lib/cuenta";
-import type { FuenteLibro } from "#/lib/excel/descargar";
+import type { FuenteExcel } from "#/lib/excel/descargar";
 import type { Carga, Marco as DatosMarco } from "#/server/balas";
 import {
 	type Aplicado,
@@ -44,7 +44,7 @@ export const sinDefectos = (prev: Record<string, unknown>) =>
 				k !== "sol" &&
 				// Cada pestaña empieza en su primera página.
 				k !== "pag" &&
-				// El periodo es solo de Vista Gerencia.
+				// El periodo es solo de Solicitudes.
 				k !== "per" &&
 				// La búsqueda y el resaltado del Glosario son solo de esa pestaña.
 				k !== "gq" &&
@@ -295,11 +295,11 @@ export function Marco({
 	actualizar: (cambios: Partial<Filtros>) => void;
 	lateral?: { etiqueta: string; contenido: React.ReactNode };
 	// Lo que baja "Descargar Excel" en esta pestaña.
-	fuenteExcel?: () => Promise<FuenteLibro>;
+	fuenteExcel?: () => Promise<FuenteExcel>;
 	// Sin panel de filtros ni "Descargar Excel" (pestaña Glosario).
 	sinPanel?: boolean;
 	// El panel empieza siempre oculto y sin el buscador, que la pestaña muestra
-	// aparte (Vista Gerencia, a pedido del dueño, 2026-12-28).
+	// aparte (Solicitudes, a pedido del dueño, 2026-12-28).
 	panelOculto?: boolean;
 	children: React.ReactNode;
 }) {
@@ -391,7 +391,7 @@ export function Marco({
 	}, [movil, abierto, cerrar]);
 
 	const n = nFiltros(filtros);
-	// Los que están dentro del panel: en Vista Gerencia, sin la búsqueda ni el
+	// Los que están dentro del panel: en Solicitudes, sin la búsqueda ni el
 	// periodo, que van afuera.
 	// En celular las pestañas van en una fila que se desliza: la abierta queda a
 	// la vista. Donde caben todas no hace nada.
@@ -444,8 +444,8 @@ export function Marco({
 	return (
 		<div
 			// En celular: mov es la cabecera compacta, en todas las pestañas; ger, las
-			// tarjetas de Vista Gerencia y Solicitudes.
-			className={`rp mov${vacio ? " bp-vacio" : ""}${pestana === "gerencia" || pestana === "detalle" ? " ger" : ""}`}
+			// tarjetas de Solicitudes.
+			className={`rp mov${vacio ? " bp-vacio" : ""}${pestana === "detalle" ? " ger" : ""}`}
 			ref={raiz}
 		>
 			<header className="rp-head cab" id="encabezado">

@@ -1,4 +1,4 @@
-// Filtro por estado de Vista Gerencia (a pedido del dueño, 2026-12-28, que eligió
+// Filtro por estado de Solicitudes (a pedido del dueño, 2026-12-28, que eligió
 // esta entre tres opciones): el recorrido de una solicitud en flechas, con cuántos
 // registros hay en cada estado, y aparte los estados que lo pausan o lo cierran.
 // Es el mismo filtro Estado del panel (colf.estado); los números respetan los

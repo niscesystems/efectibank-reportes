@@ -93,15 +93,22 @@ const VISIBLES_AL_INICIO: readonly Col[] = [
 // La columna Tareas no se dibuja en la tabla (a pedido del dueño, 2026-12-24):
 // elegida en "Columnas visibles" (lo está por defecto), se ve como el ícono
 // junto al nombre de la solicitud (`NombreConTareas` en Detalle.tsx), y en el
-// Excel va como columna con su texto (`TAREAS_VAL`). Estas son las columnas
+// Excel va como columna después del nombre (`colsDeExcel`). Estas son las columnas
 // que sí se dibujan.
 export const colsDeTabla = (cols: readonly Col[]): Col[] =>
 	cols.filter((c) => c !== "tareas");
 
+// Columnas de "Descargar Excel": las que se ven, y Tareas justo después del
+// nombre, donde está su ícono. Sin el nombre a la vista tampoco hay ícono.
+export function colsDeExcel(cols: readonly Col[]): Col[] {
+	return colsDeTabla(cols).flatMap((c): Col[] =>
+		c === "nombre_solicitud" && cols.includes("tareas") ? [c, "tareas"] : [c],
+	);
+}
+
 // Valores de "tareas" en cada registro (los calcula el servidor con la hoja
 // Tareas): son las opciones de la caja Tareas del panel, cada una con el ícono
-// que va junto al nombre (`IconoTareas` en PanelFiltros.tsx), y el texto de la
-// columna Tareas en el Excel.
+// que va junto al nombre (`IconoTareas` en PanelFiltros.tsx).
 export const TAREAS_VAL = {
 	pend: "Con pendientes",
 	ok: "Todas concluidas",
@@ -278,7 +285,7 @@ export const filtrosSchema = z.object({
 		.default("")
 		.catch(""),
 });
-// Periodo de Vista Gerencia: la fecha que se mira y su rango. Sin a ni b ("Todo")
+// Periodo de Solicitudes: la fecha que se mira y su rango. Sin a ni b ("Todo")
 // son todos los registros que tienen esa fecha (a pedido del dueño, 2026-12-28).
 // Aparte de colf porque siempre acota: no entra en el O / Y de las fechas del
 // panel, que pueden ser las mismas.
@@ -632,7 +639,7 @@ const mesDeHoy = (hoy: Date) =>
 		.format(hoy)
 		.slice(0, 7);
 
-// Atajos del Periodo de Vista Gerencia: [texto, desde, hasta]. "Últimos 2 meses"
+// Atajos del Periodo de Solicitudes: [texto, desde, hasta]. "Últimos 2 meses"
 // son el mes pasado y el actual, completos.
 export function periodosRapidos(hoy = new Date()): [string, string, string][] {
 	const [y, m] = mesDeHoy(hoy).split("-").map(Number);
@@ -761,6 +768,7 @@ export function alSalirDeReportes(
 
 const enteros = new Intl.NumberFormat("en-US");
 export const fmt = (n: number) => enteros.format(n);
+export const colorEstado = (e: string) => EST_COLOR[e] ?? "#9aa6b2";
 export const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 // --- Pestaña "Tareas Solicitudes" -----------------------------------------------
@@ -783,12 +791,6 @@ export const TS_COLS = [
 	"flag_eliminado",
 ] as const;
 export type TsCol = (typeof TS_COLS)[number];
-// Las que se ven en la tabla de Tareas Solicitudes y en su Excel: sin ID tarea
-// ni ID registro (a pedido del dueño, 2026-12-24). La búsqueda sigue mirando
-// todas, así que un TAR_… o SOLEQ_… escrito en ella se encuentra igual.
-export const TS_VISIBLES: readonly TsCol[] = TS_COLS.filter(
-	(c) => c !== "id_tarea" && c !== "id_solicitud_equipo",
-);
 export type FilaTarea = Record<TsCol, string> & { fila: string };
 
 export const TS_LBL: Record<TsCol, string> = {
@@ -804,11 +806,6 @@ export const TS_LBL: Record<TsCol, string> = {
 	Comentarios: "Comentarios",
 	flag_eliminado: "Eliminado",
 };
-export const TS_W = new Set<string>([
-	"nombre_solicitud",
-	"tarea",
-	"Comentarios",
-]);
 
 export const tsPend = (r: Pick<FilaTarea, "estado_tarea_solicitud">) =>
 	!/conclu/i.test(r.estado_tarea_solicitud || "");
@@ -902,6 +899,56 @@ export function filtrarTareas(
 export const nFiltrosTareas = (f: FiltrosTareas) =>
 	TS_SEGS.filter(([c]) => f.tf[c]?.length).length +
 	(f.tsin || f.tfa || f.tfb ? 1 : 0);
+
+// Pestaña Tareas (a pedido del dueño, 2026-12-28): una fila por solicitud, y al
+// abrirla todas sus tareas. Las que no tienen solicitud se juntan por su nombre.
+export type GrupoTareas = {
+	clave: string;
+	// Vacía en los temas sin solicitud.
+	solicitud: string;
+	nombre: string;
+	// Pendientes sin contar las eliminadas; una tarea sin estado es pendiente.
+	pend: number;
+	tareas: FilaTarea[];
+};
+const claveGrupo = (r: FilaTarea) =>
+	esVacio(r.solicitud)
+		? `n:${esVacio(r.nombre_solicitud) ? "" : r.nombre_solicitud.trim().toLowerCase()}`
+		: `s:${r.solicitud.trim()}`;
+
+// "vista" son las tareas que cumplen todos los filtros: deciden qué grupos salen
+// y en qué orden. Dentro van todas las del grupo que cumplen el panel, también
+// las concluidas: la vista (Pendientes…) y la búsqueda solo eligen el grupo.
+export function agruparTareas(
+	rows: FilaTarea[],
+	vista: FilaTarea[],
+	f: FiltrosTareas,
+): GrupoTareas[] {
+	const grupos = new Map<string, GrupoTareas>();
+	for (const r of vista) {
+		const clave = claveGrupo(r);
+		if (!grupos.has(clave))
+			grupos.set(clave, {
+				clave,
+				solicitud: esVacio(r.solicitud) ? "" : r.solicitud.trim(),
+				nombre: "",
+				pend: 0,
+				tareas: [],
+			});
+	}
+	const delPanel = filtrarTareas(rows, { ...f, tv: "todas", tq: "" });
+	for (const r of ordenarTareas(delPanel, "")) {
+		const g = grupos.get(claveGrupo(r));
+		if (!g) continue;
+		if (!g.nombre && !esVacio(r.nombre_solicitud))
+			g.nombre = r.nombre_solicitud;
+		if (tsPend(r) && !tsElim(r)) g.pend++;
+		g.tareas.push(r);
+	}
+	return [...grupos.values()];
+}
+export const nGrupos = (rows: FilaTarea[]) =>
+	new Set(rows.map(claveGrupo)).size;
 
 // Filtros de la pestaña Tareas en texto (para el Excel), como bpTareasExport.
 export function filtroTextoTareas(f: FiltrosTareas) {

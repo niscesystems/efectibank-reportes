@@ -68,7 +68,7 @@ export function FichaAbierta({ version }: { version: string }) {
 	const { sol } = useSearch({ strict: false }) as { sol?: string };
 	// La ficha sale de los datos de Detalle, su copia, Constructor y Tareas: sin
 	// ninguna de esas pestañas no se pide (el servidor tampoco la daría).
-	const puede = usePuedeVer(["detalle", "gerencia", "constructor", "tareas"]);
+	const puede = usePuedeVer(["detalle", "constructor", "tareas"]);
 	// Con useServerFn, una sesión vencida lleva al login.
 	const pedir = useServerFn(obtenerFicha);
 	const [estado, setEstado] = useState<{
@@ -261,7 +261,6 @@ function Ficha({
 										) : (
 											<span className="fx-sinest">Sin estado</span>
 										)}
-										<span className="fx-cod">{r.id_solicitud_equipo}</span>
 									</div>
 
 									{propios.length ? (
@@ -384,18 +383,17 @@ function Tareas({
 								<span className={`rp-tst ${t.pend ? "pend" : "ok"}`}>
 									{t.estado_tarea_solicitud || "Sin estado"}
 								</span>
-								<b>{t.tarea || "Sin descripción"}</b>
+								<b>{esVacio(t.tarea) ? "Tarea sin nombre" : t.tarea}</b>
 							</div>
 							<p className="fx-t2">
-								{t.id_tarea}
-								{conEquipo ? ` · ${t.equipo || "Sin equipo"}` : ""}
-								{t.fecha_fin_tarea ? ` · fin ${t.fecha_fin_tarea}` : ""}
-								{t.Responsable && !esVacio(t.Responsable)
-									? ` · ${t.Responsable}`
-									: ""}
+								{conEquipo ? `Equipo: ${valor(t.equipo)} · ` : ""}
+								Fecha fin tarea: <b>{valor(t.fecha_fin_tarea)}</b> ·
+								Responsable: <b>{valor(t.Responsable)}</b>
 							</p>
 							{t.Comentarios && !esVacio(t.Comentarios) ? (
-								<p className="fx-t3">{t.Comentarios}</p>
+								<p className="fx-t3">
+									<span className="fx-t3-k">Comentarios:</span> {t.Comentarios}
+								</p>
 							) : null}
 							{t.aviso ? <p className="fx-aviso">{t.aviso}</p> : null}
 						</li>

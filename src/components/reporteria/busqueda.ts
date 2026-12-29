@@ -10,12 +10,10 @@ export const busquedaSchema = filtrosSchema.extend({
 	cols: z.array(z.string()).optional().catch(undefined),
 	// Columnas visibles de Reportes, aparte de las de Solicitudes.
 	rcols: z.array(z.string()).optional().catch(undefined),
-	// Columnas visibles de Vista Gerencia, la copia de Solicitudes.
-	vcols: z.array(z.string()).optional().catch(undefined),
 	// Reporte abierto en el Constructor: "produccion", "iniciativas", "pendientes",
 	// "priorizados" o "g:<id>".
 	rep: z.string().max(100).optional().catch(undefined),
-	// Página de la tabla de Solicitudes, Vista Gerencia o Reportes.
+	// Página de la tabla de Solicitudes o Reportes.
 	pag: pagSchema,
 	// Solicitud con la ficha abierta (en cualquier pestaña).
 	sol: textoUrl(z.string().trim().min(1).max(100)).optional().catch(undefined),
