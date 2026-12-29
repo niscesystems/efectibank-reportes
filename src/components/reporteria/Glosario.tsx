@@ -7,9 +7,10 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EST_COLOR, fmt } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import type { BusquedaGlosario } from "#/routes/_sesion/glosario";
 import type { EstadoGlosario } from "#/server/balas";
-import { usePuede, usePuedeVer } from "./Cuenta";
+import { usePuede } from "./Cuenta";
 
 // Fases que agrupan los estados de la hoja (comparación en minúsculas).
 const FASES: [string, string[]][] = [
@@ -27,9 +28,12 @@ const registros = (n: number) => (n === 1 ? "registro" : "registros");
 // Si puede abrir Solicitudes y filtrar ahí por estado: sin las flechas ni el
 // panel, el enlace no filtraría nada.
 function useVerEnSolicitudes() {
-	const ve = usePuedeVer("detalle");
+	const ve = usePuede()(Permiso.SOLICITUDES_VER);
 	const puede = usePuede();
-	return ve && (puede("detalle:estados") || puede("detalle:filtros"));
+	return (
+		ve &&
+		(puede(Permiso.SOLICITUDES_ESTADOS) || puede(Permiso.SOLICITUDES_FILTROS))
+	);
 }
 
 // "Ver N en Detalle": suma Estado = [clave] a los filtros del panel y abre Detalle.
@@ -65,7 +69,7 @@ export function Glosario({
 	const [resaltado, setResaltado] = useState(gsel ?? "");
 	// "Ver en Detalle" no aparece si su rol no tiene esa pestaña.
 	const verDetalle = useVerEnSolicitudes();
-	const busca = usePuede()("glosario:buscador");
+	const busca = usePuede()(Permiso.GLOSARIO_BUSCADOR);
 	const zona = useRef<HTMLDivElement>(null);
 
 	// Al llegar con gsel (desde el (i) de Detalle): se resalta, se lleva a la

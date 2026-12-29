@@ -48,11 +48,11 @@ Todos los de base de datos leen `DATABASE_URL` de `.env.local` (y si no está, d
 
 ### Usuarios
 
-Se entra con el **usuario** (por ejemplo `nestor.castillo`) o con el **correo**, si lo tiene, y la contraseña. Hay tres roles:
+Se entra con el **usuario** (por ejemplo `nestor.castillo`) o con el **correo**, si lo tiene, y la contraseña. Hay tres roles base, y se pueden crear más en Usuarios y roles:
 
 - **Cuenta maestra** (`root`): el usuario `admin`. Hay una sola, puede todo y gestiona a todos. Nadie más la puede editar, bloquear ni resetear; su rol y estado no cambian.
 - **Administrador**: ve todo, carga el Excel y gestiona usuarios (menos la cuenta maestra).
-- **Lector**: ve y usa lo que marque un administrador en Permisos por rol (al final de Usuarios) o solo para esa persona (enlace Permisos de la lista; al personalizarlos ya no siguen al rol): pestañas, sus funciones (buscador, filtros, Excel, cada reporte), la ficha, las tareas y las fechas.
+- **Lector** y los roles que se crean: ven y usan lo que se marque en Usuarios y roles: pestañas, sus funciones (buscador, filtros, Excel, cada reporte), la ficha, las tareas, las fechas y, si se les da, cargar el Excel o gestionar usuarios. Los permisos de una persona se pueden personalizar; entonces ya no siguen a su rol.
 
 | Script | Qué hace |
 |---|---|

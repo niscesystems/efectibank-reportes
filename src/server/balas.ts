@@ -42,10 +42,12 @@ import {
 	tareasSchema,
 	tsKey,
 } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import {
 	filtrosPermitidos,
 	filtrosTareasPermitidos,
 	otroReporte,
+	PERMISO_EXCEL,
 	SIN_FUNCION,
 	type Usuario,
 } from "#/lib/cuenta";
@@ -336,7 +338,7 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 	.validator(detalleSchema)
 	.handler(
 		async ({ data: { desde, pag, rep, ...pedido } }): Promise<Detalle> =>
-			conSesion({ pestana: desde }, async (db, yo) => {
+			conSesion([desde], async (db, yo) => {
 				// Un reporte que no puede abrir lleva al primero que sí.
 				const otro = desde === "constructor" ? otroReporte(rep, yo) : null;
 				if (otro)
@@ -420,8 +422,8 @@ export const obtenerFilasExcel = createServerFn({ method: "GET" })
 		async ({
 			data: { desde, pendientes, rep, ...pedido },
 		}): Promise<Record<string, string | number>[]> =>
-			conSesion({ pestana: desde }, async (db, yo) => {
-				exigir(yo, `${desde}:excel`);
+			conSesion([desde], async (db, yo) => {
+				exigir(yo, PERMISO_EXCEL[desde]);
 				if (desde === "constructor" && otroReporte(rep, yo))
 					throw new Error(SIN_FUNCION);
 				const hoja = await datosHoja(db);
@@ -464,9 +466,9 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 	.handler(
 		async ({ data: sol }): Promise<Ficha> =>
 			conSesion(
-				{ pestana: ["detalle", "constructor", "tareas"] },
+				[Permiso.SOLICITUDES_VER, Permiso.REPORTES_VER, Permiso.TAREAS_VER],
 				async (db, yo) => {
-					exigir(yo, "datos:ficha");
+					exigir(yo, Permiso.DATOS_FICHA);
 					const hoja = await datosHoja(db);
 					const { ts } = hoja;
 					const filas = filasPara(yo, hoja.filas);
@@ -546,7 +548,7 @@ export const obtenerResumen = createServerFn({ method: "GET" })
 	.validator(filtrosSchema)
 	.handler(
 		async ({ data: pedido }): Promise<Resumen> =>
-			conSesion({ pestana: "resumen" }, async (db, yo) => {
+			conSesion([Permiso.RESUMEN_VER], async (db, yo) => {
 				const { filas, carga } = await datosHoja(db);
 				// Los gráficos usan todas las fechas (el de pases a producción se
 				// muestra a todos: son totales por mes), pero el panel no filtra por
@@ -596,7 +598,7 @@ export const obtenerTareas = createServerFn({ method: "GET" })
 	.validator(tareasSchema)
 	.handler(
 		async ({ data: pedido }): Promise<Tareas> =>
-			conSesion({ pestana: "tareas" }, async (db, yo) => {
+			conSesion([Permiso.TAREAS_VER], async (db, yo) => {
 				const f = filtrosTareasPermitidos(pedido, yo);
 				const [regs, tars, [ultima]] = await Promise.all([
 					db
@@ -706,7 +708,7 @@ export type Glosario = Pick<Marco, "carga" | "hoja"> & {
 
 export const obtenerGlosario = createServerFn({ method: "GET" }).handler(
 	async (): Promise<Glosario> =>
-		conSesion({ pestana: "glosario" }, async (db) => {
+		conSesion([Permiso.GLOSARIO_VER], async (db) => {
 			const [{ filas, carga }, hoja] = await Promise.all([
 				datosHoja(db),
 				db.select().from(glosario).orderBy(glosario.orden),

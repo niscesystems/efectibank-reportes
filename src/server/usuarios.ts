@@ -1,25 +1,44 @@
-// Gestión de usuarios (admin y la cuenta maestra), como "Membri del team" de
-// ALSI: crear con una contraseña generada que se muestra una sola vez, editar
-// nombre, usuario, correo, rol y estado, y resetear la contraseña. No se borran
-// usuarios: se bloquean. La cuenta maestra (root) no se puede tocar desde otra
-// cuenta: solo ella edita sus datos, y su rol y estado no cambian.
+// Gestión de usuarios y roles (pantalla Usuarios). Usuarios, como "Membri del
+// team" de ALSI: crear con una contraseña generada que se muestra una sola vez,
+// editar, bloquear, cambiar de rol y resetear la contraseña. No se borran: se
+// bloquean. Roles: los tres base y los que se crean aquí, con sus permisos.
+//
+// Cada función pide su permiso de administración, y además nadie puede dar un
+// permiso que no tiene ni tocar a quien (o un rol que) puede más: `cubre` en
+// src/lib/cuenta.ts. La cuenta maestra (root) solo la edita ella misma, y su rol
+// y estado no cambian.
 
 import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Transaccion } from "#/db";
-import { permisosRol, permisosUsuario, sesiones, usuarios } from "#/db/schema";
+import {
+	permisosRol,
+	permisosUsuario,
+	roles,
+	sesiones,
+	usuarios,
+} from "#/db/schema";
+import { Permiso } from "#/lib/constants";
 import { generarContrasena, hashContrasena } from "#/lib/contrasena";
 import {
 	cambiosPermisosSchema,
 	copiaPermisos,
+	cubre,
 	ESTADOS_USUARIO,
 	type EstadoUsuario,
+	esAdmin,
+	esRolBase,
+	GESTION,
+	IDS_PERMISO,
 	MIN_PESTANAS,
-	type PermisosPropios,
+	type PermisosGuardados,
 	permisosDe,
 	permisosUsuarioSchema,
-	type Rol,
+	rolIdSchema,
+	rolNombreSchema,
+	rolNuevoSchema,
+	tienePermiso,
 	type Usuario,
 	usuarioSchema,
 } from "#/lib/cuenta";
@@ -31,18 +50,24 @@ export type FilaUsuario = {
 	apellido: string;
 	usuario: string | null;
 	email: string | null;
-	rol: Rol;
+	rol: string;
 	estado: EstadoUsuario;
 	creadoEn: string;
 	// Sesiones abiertas ahora (navegadores donde entró y no ha salido).
 	sesiones: number;
 	// Su copia de permisos si está personalizado; vacía si sigue a su rol.
-	propios: PermisosPropios;
+	propios: PermisosGuardados;
+};
+export type FilaRol = {
+	id: string;
+	nombre: string;
+	// Lo guardado para el rol (lo demás del catálogo va por defecto).
+	permisos: PermisosGuardados;
 };
 
-export const listarUsuarios = createServerFn({ method: "GET" }).handler(
-	async (): Promise<{ yo: string; usuarios: FilaUsuario[] }> =>
-		conSesion("admin", async (db, yo) => {
+export const obtenerGestion = createServerFn({ method: "GET" }).handler(
+	async (): Promise<{ usuarios: FilaUsuario[]; roles: FilaRol[] }> =>
+		conSesion(GESTION, async (db) => {
 			const filas = await db
 				.select({
 					id: usuarios.id,
@@ -56,72 +81,115 @@ export const listarUsuarios = createServerFn({ method: "GET" }).handler(
 					// Columnas con su tabla escritas a mano: drizzle las deja sin calificar y
 					// dentro de la subconsulta "id" sería el de sesiones.
 					sesiones: sql<number>`(select count(*)::int from sesiones s where s.usuario_id = "usuarios"."id" and s.expira_en > now())`,
-					propios: sql<PermisosPropios>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
+					propios: sql<PermisosGuardados>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 				})
 				.from(usuarios)
-				// La cuenta maestra primero; después por nombre.
+				.orderBy(asc(usuarios.nombre), asc(usuarios.apellido));
+			const lista = await db
+				.select({
+					id: roles.id,
+					nombre: roles.nombre,
+					permisos: sql<PermisosGuardados>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_rol p where p.rol = "roles"."id"), '[]'::json)`,
+				})
+				.from(roles)
+				// Administrador primero, la cuenta maestra al final y, en medio, Lector y
+				// los creados aquí por nombre.
 				.orderBy(
-					sql`${usuarios.rol} <> 'root'`,
-					asc(usuarios.nombre),
-					asc(usuarios.apellido),
+					sql`case ${roles.id} when 'admin' then 0 when 'lector' then 1 when 'root' then 3 else 2 end`,
+					sql`lower(${roles.nombre})`,
 				);
 			return {
-				yo: yo.id,
 				usuarios: filas.map((f) => ({
 					...f,
 					creadoEn: f.creadoEn.toISOString(),
 				})),
+				roles: lista,
 			};
 		}),
 );
 
+// --- Reglas -----------------------------------------------------------------------
+
 const USUARIO_USADO = "Ya hay alguien con ese nombre de usuario.";
 const EMAIL_USADO = "Ya hay un usuario con ese correo.";
+const SIN_USUARIO = "Ese usuario ya no existe.";
+const SIN_ROL = "Ese rol ya no existe.";
+const ROL_MAYOR = "Ese rol tiene permisos que tú no tienes.";
+const USUARIO_MAYOR = "Esa persona tiene permisos que tú no tienes.";
+
+const guardadosDelRol = (db: Database | Transaccion, rol: string) =>
+	db
+		.select({ permiso: permisosRol.permiso, permitido: permisosRol.permitido })
+		.from(permisosRol)
+		.where(eq(permisosRol.rol, rol));
+
+// Un rol que `yo` puede asignar o cambiar, con sus permisos. Bloquea su fila
+// hasta el final de la transacción: nadie lo elimina ni lo cambia en medio.
+async function rolGestionable(tx: Transaccion, yo: Usuario, id: string) {
+	const [rol] = await tx
+		.select({ id: roles.id, nombre: roles.nombre })
+		.from(roles)
+		.where(eq(roles.id, id))
+		.for("update");
+	if (!rol) throw new Error(SIN_ROL);
+	const permisos = await guardadosDelRol(tx, id);
+	if (!cubre(yo, permisosDe(id, permisos))) throw new Error(ROL_MAYOR);
+	return { ...rol, permisos };
+}
+
+// Un usuario que `yo` puede cambiar. También bloquea su fila.
+async function usuarioGestionable(tx: Transaccion, yo: Usuario, id: string) {
+	const [u] = await tx
+		.select({
+			rol: usuarios.rol,
+			estado: usuarios.estado,
+			usuario: usuarios.usuario,
+			email: usuarios.email,
+		})
+		.from(usuarios)
+		.where(eq(usuarios.id, id))
+		.for("update");
+	if (!u) throw new Error(SIN_USUARIO);
+	if (u.rol === "root" && id !== yo.id)
+		throw new Error("La cuenta maestra solo se modifica entrando con ella.");
+	const propios = await tx
+		.select({
+			permiso: permisosUsuario.permiso,
+			permitido: permisosUsuario.permitido,
+		})
+		.from(permisosUsuario)
+		.where(eq(permisosUsuario.usuarioId, id));
+	const delRol = await guardadosDelRol(tx, u.rol);
+	if (!cubre(yo, permisosDe(u.rol, delRol, propios)))
+		throw new Error(USUARIO_MAYOR);
+	return u;
+}
 
 // Que el usuario y el correo no los tenga otra cuenta (`id`: la que se edita).
 async function revisarDuplicados(
-	db: Database,
-	valores: { usuario: string; email: string | null },
+	db: Transaccion,
+	valores: { usuario?: string | null; email?: string | null },
 	id?: string,
 ) {
+	const { usuario, email } = valores;
+	if (!usuario && !email) return;
 	const otros = await db
 		.select({ usuario: usuarios.usuario, email: usuarios.email })
 		.from(usuarios)
 		.where(
 			and(
 				id ? ne(usuarios.id, id) : undefined,
-				valores.email
-					? sql`(${usuarios.usuario} = ${valores.usuario} or ${usuarios.email} = ${valores.email})`
-					: eq(usuarios.usuario, valores.usuario),
+				sql`(${usuarios.usuario} = ${usuario ?? null} or ${usuarios.email} = ${email ?? null})`,
 			),
 		);
-	if (otros.some((o) => o.usuario === valores.usuario))
+	if (usuario && otros.some((o) => o.usuario === usuario))
 		throw new Error(USUARIO_USADO);
 	if (otros.length) throw new Error(EMAIL_USADO);
 }
 
-export const crearUsuario = createServerFn({ method: "POST" })
-	.validator(usuarioSchema)
-	.handler(async ({ data }) =>
-		conSesion("admin", async (db) => {
-			await revisarDuplicados(db, data);
-			const contrasena = generarContrasena();
-			const creado = await db
-				.insert(usuarios)
-				.values({ ...data, contrasenaHash: await hashContrasena(contrasena) })
-				// Si otra persona lo creó recién, no se pisa.
-				.onConflictDoNothing()
-				.returning({ id: usuarios.id });
-			if (!creado.length) throw new Error(USUARIO_USADO);
-			return { contrasena };
-		}),
-	);
-
-const idSchema = z.object({ id: z.uuid() });
-
 // Que siempre quede al menos un administrador activo (la cuenta maestra cuenta).
-async function quedaOtroAdmin(db: Database, id: string) {
-	const [r] = await db
+async function quedaOtroAdmin(tx: Transaccion, id: string) {
+	const [r] = await tx
 		.select({ n: sql<number>`count(*)::int` })
 		.from(usuarios)
 		.where(
@@ -134,126 +202,204 @@ async function quedaOtroAdmin(db: Database, id: string) {
 	return (r?.n ?? 0) > 0;
 }
 
+// --- Usuarios ---------------------------------------------------------------------
+
+export const crearUsuario = createServerFn({ method: "POST" })
+	.validator(usuarioSchema)
+	.handler(async ({ data }) =>
+		conSesion([Permiso.USUARIOS_EDITAR], async (db, yo) => {
+			const contrasena = generarContrasena();
+			const contrasenaHash = await hashContrasena(contrasena);
+			await db.transaction(async (tx) => {
+				if (data.rol === "root") throw new Error(ROL_MAYOR);
+				await rolGestionable(tx, yo, data.rol);
+				await revisarDuplicados(tx, data);
+				const creado = await tx
+					.insert(usuarios)
+					.values({ ...data, contrasenaHash })
+					// Si otra persona lo creó recién, no se pisa.
+					.onConflictDoNothing()
+					.returning({ id: usuarios.id });
+				if (!creado.length) throw new Error(USUARIO_USADO);
+			});
+			return { contrasena };
+		}),
+	);
+
+const idSchema = z.object({ id: z.uuid() });
+
+// Cambia solo lo que se manda: sus datos (Editar datos), su rol (moverlo a otro)
+// o su estado (Bloquear).
 export const actualizarUsuario = createServerFn({ method: "POST" })
 	.validator(
-		usuarioSchema.extend({
-			...idSchema.shape,
-			estado: z.enum(ESTADOS_USUARIO),
-		}),
+		usuarioSchema
+			.extend({ estado: z.enum(ESTADOS_USUARIO) })
+			.partial()
+			.extend(idSchema.shape),
 	)
 	.handler(async ({ data }) =>
-		conSesion("admin", async (db, yo) => {
-			const { id, ...datos } = data;
-			const [antes] = await db
-				.select({ rol: usuarios.rol, estado: usuarios.estado })
-				.from(usuarios)
-				.where(eq(usuarios.id, id));
-			if (!antes) throw new Error("Ese usuario ya no existe.");
-			revisarMaestra(antes.rol, id, yo);
-			// A la cuenta maestra no le cambian el rol ni el estado.
-			const valores =
-				antes.rol === "root"
-					? { ...datos, rol: antes.rol, estado: antes.estado }
-					: datos;
-			const pierdeAdmin =
-				valores.rol === "lector" || valores.estado !== "activo";
-			if (id === yo.id && pierdeAdmin)
-				throw new Error(
-					"No puedes quitarte el rol de administrador ni bloquearte a ti mismo.",
-				);
-			if (
-				pierdeAdmin &&
-				antes.rol === "admin" &&
-				antes.estado === "activo" &&
-				!(await quedaOtroAdmin(db, id))
-			)
-				throw new Error("Tiene que quedar al menos un administrador activo.");
-			await revisarDuplicados(db, valores, id);
-			await db.transaction(async (tx) => {
-				const r = await tx
+		conSesion([Permiso.USUARIOS_EDITAR], (db, yo) =>
+			db.transaction(async (tx) => {
+				const { id, ...datos } = data;
+				const antes = await usuarioGestionable(tx, yo, id);
+				// A la cuenta maestra no le cambian el rol ni el estado.
+				if (antes.rol === "root") {
+					delete datos.rol;
+					delete datos.estado;
+				}
+				const rol = datos.rol ?? antes.rol;
+				const estado = datos.estado ?? antes.estado;
+				const cambiaRol = rol !== antes.rol;
+				if (id === yo.id && (cambiaRol || estado !== "activo"))
+					throw new Error("No puedes cambiar tu propio rol ni bloquearte.");
+				if (cambiaRol) {
+					if (rol === "root") throw new Error(ROL_MAYOR);
+					await rolGestionable(tx, yo, rol);
+				}
+				if (
+					antes.rol === "admin" &&
+					antes.estado === "activo" &&
+					(!esAdmin(rol) || estado !== "activo") &&
+					!(await quedaOtroAdmin(tx, id))
+				)
+					throw new Error("Tiene que quedar al menos un administrador activo.");
+				await revisarDuplicados(tx, datos, id);
+				await tx
 					.update(usuarios)
-					.set({ ...valores, actualizadoEn: sql`now()` })
-					.where(eq(usuarios.id, id))
-					.returning({ id: usuarios.id });
-				if (!r.length) throw new Error("Ese usuario ya no existe.");
-				// Un administrador ve todo: sus permisos personalizados se quitan, y si vuelve
-				// a lector empieza con los del rol.
-				if (valores.rol !== "lector")
+					.set({ ...datos, actualizadoEn: sql`now()` })
+					.where(eq(usuarios.id, id));
+				// En su nuevo rol empieza con los permisos de ese rol.
+				if (cambiaRol)
 					await tx
 						.delete(permisosUsuario)
 						.where(eq(permisosUsuario.usuarioId, id));
 				// Bloquear cierra sus sesiones.
-				if (valores.estado === "bloqueado")
+				if (estado === "bloqueado")
 					await tx.delete(sesiones).where(eq(sesiones.usuarioId, id));
-			});
-		}),
+				return { ok: true };
+			}),
+		),
 	);
-
-// La cuenta maestra solo la toca ella misma.
-function revisarMaestra(rol: Rol, id: string, yo: Usuario) {
-	if (rol === "root" && id !== yo.id)
-		throw new Error("La cuenta maestra solo se modifica entrando con ella.");
-}
 
 // Genera una contraseña nueva (se muestra una vez) y cierra sus sesiones.
 export const resetearContrasena = createServerFn({ method: "POST" })
 	.validator(idSchema)
 	.handler(async ({ data }) =>
-		conSesion("admin", async (db, yo) => {
+		conSesion([Permiso.CONTRASENAS_RESETEAR], async (db, yo) => {
 			if (data.id === yo.id)
 				throw new Error("Tu propia contraseña se cambia en Mi perfil.");
-			const [antes] = await db
-				.select({ rol: usuarios.rol })
-				.from(usuarios)
-				.where(eq(usuarios.id, data.id));
-			if (!antes) throw new Error("Ese usuario ya no existe.");
-			revisarMaestra(antes.rol, data.id, yo);
 			const contrasena = generarContrasena();
+			const contrasenaHash = await hashContrasena(contrasena);
 			await db.transaction(async (tx) => {
-				const r = await tx
+				await usuarioGestionable(tx, yo, data.id);
+				await tx
 					.update(usuarios)
-					.set({
-						contrasenaHash: await hashContrasena(contrasena),
-						actualizadoEn: sql`now()`,
-					})
-					.where(eq(usuarios.id, data.id))
-					.returning({ id: usuarios.id });
-				if (!r.length) throw new Error("Ese usuario ya no existe.");
+					.set({ contrasenaHash, actualizadoEn: sql`now()` })
+					.where(eq(usuarios.id, data.id));
 				await tx.delete(sesiones).where(eq(sesiones.usuarioId, data.id));
 			});
 			return { contrasena };
 		}),
 	);
 
-// --- Permisos por rol -----------------------------------------------------------
-// Del lector: una fila por permiso del catálogo (GRUPOS_PERMISO) que se tocó,
-// con si lo tiene o no. El administrador y la cuenta maestra ven todo y no se
-// configuran. A la pantalla van los que no tiene.
+// --- Roles ------------------------------------------------------------------------
 
-async function ocultasLector(db: Database | Transaccion): Promise<string[]> {
-	const filas = await db
-		.select({ permiso: permisosRol.permiso })
-		.from(permisosRol)
+// Sin distinguir mayúsculas: "Gerencia" y "gerencia" se confundirían en la lista.
+async function revisarNombreRol(tx: Transaccion, nombre: string, id?: string) {
+	const [otro] = await tx
+		.select({ id: roles.id })
+		.from(roles)
 		.where(
-			and(eq(permisosRol.rol, "lector"), eq(permisosRol.permitido, false)),
+			and(
+				sql`lower(${roles.nombre}) = lower(${nombre})`,
+				id ? ne(roles.id, id) : undefined,
+			),
 		);
-	return filas.map((o) => o.permiso);
+	if (otro) throw new Error("Ya hay un rol con ese nombre.");
 }
 
-export const obtenerPermisos = createServerFn({ method: "GET" }).handler(
-	async (): Promise<{ lector: string[] }> =>
-		conSesion("admin", async (db) => ({ lector: await ocultasLector(db) })),
-);
+// Un rol nuevo empieza con una copia de los permisos de otro.
+export const crearRol = createServerFn({ method: "POST" })
+	.validator(rolNuevoSchema)
+	.handler(async ({ data }) =>
+		conSesion([Permiso.ROLES_EDITAR], (db, yo) =>
+			db.transaction(async (tx) => {
+				const desde = await rolGestionable(tx, yo, data.desde);
+				await revisarNombreRol(tx, data.nombre);
+				const id = crypto.randomUUID();
+				const creado = await tx
+					.insert(roles)
+					.values({ id, nombre: data.nombre })
+					.onConflictDoNothing()
+					.returning({ id: roles.id });
+				if (!creado.length) throw new Error("Ya hay un rol con ese nombre.");
+				const tiene = esAdmin(desde.id)
+					? () => true
+					: tienePermiso(desde.permisos);
+				await tx.insert(permisosRol).values(
+					copiaPermisos(IDS_PERMISO.filter(tiene)).map((p) => ({
+						...p,
+						rol: id,
+					})),
+				);
+				return { id };
+			}),
+		),
+	);
 
-// Guarda solo los permisos del lector que cambiaron (no todos: así no se pisa
-// lo que otro administrador cambió mientras tanto) y devuelve cómo quedaron.
-// Rigen desde la siguiente petición de cada lector (el servidor los lee con la
-// sesión).
+export const renombrarRol = createServerFn({ method: "POST" })
+	.validator(rolNombreSchema)
+	.handler(async ({ data }) =>
+		conSesion([Permiso.ROLES_EDITAR], (db, yo) =>
+			db.transaction(async (tx) => {
+				if (esRolBase(data.id))
+					throw new Error("Los roles base no cambian de nombre.");
+				await rolGestionable(tx, yo, data.id);
+				await revisarNombreRol(tx, data.nombre, data.id);
+				await tx
+					.update(roles)
+					.set({ nombre: data.nombre, actualizadoEn: sql`now()` })
+					.where(eq(roles.id, data.id));
+				return { ok: true };
+			}),
+		),
+	);
+
+// Solo un rol creado aquí y sin personas.
+export const eliminarRol = createServerFn({ method: "POST" })
+	.validator(rolIdSchema)
+	.handler(async ({ data }) =>
+		conSesion([Permiso.ROLES_EDITAR], (db, yo) =>
+			db.transaction(async (tx) => {
+				if (esRolBase(data.id))
+					throw new Error("Los roles base no se eliminan.");
+				await rolGestionable(tx, yo, data.id);
+				const [alguien] = await tx
+					.select({ id: usuarios.id })
+					.from(usuarios)
+					.where(eq(usuarios.rol, data.id))
+					.limit(1);
+				if (alguien)
+					throw new Error("Primero mueve a otro rol a las personas de este.");
+				await tx.delete(roles).where(eq(roles.id, data.id));
+				return { ok: true };
+			}),
+		),
+	);
+
+// Guarda solo los permisos que cambiaron (no todos: así no se pisa lo que otra
+// persona cambió mientras tanto). Rigen desde la siguiente petición de cada uno
+// (el servidor los lee con la sesión).
 export const guardarPermisos = createServerFn({ method: "POST" })
 	.validator(cambiosPermisosSchema)
 	.handler(async ({ data }) =>
-		conSesion("admin", (db) =>
+		conSesion([Permiso.ROLES_EDITAR], (db, yo) =>
 			db.transaction(async (tx) => {
+				if (esAdmin(data.rol))
+					throw new Error("Ese rol siempre tiene todos los permisos.");
+				if (data.rol === yo.rol)
+					throw new Error("No puedes cambiar los permisos de tu propio rol.");
+				await rolGestionable(tx, yo, data.rol);
 				// Un permiso repetido en el pedido vale una vez (el último).
 				const cambios = new Map(
 					data.cambios.map((c) => [c.permiso, c.permitido]),
@@ -262,7 +408,7 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 					.insert(permisosRol)
 					.values(
 						[...cambios].map(([permiso, permitido]) => ({
-							rol: "lector" as const,
+							rol: data.rol,
 							permiso,
 							permitido,
 						})),
@@ -274,48 +420,50 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 							actualizadoEn: sql`now()`,
 						},
 					});
-				// Con lo que ya estaba guardado, tiene que quedarle alguna pestaña;
-				// si no, no se guarda nada.
-				const ocultas = await ocultasLector(tx);
-				if (!permisosDe("lector", ocultas).pestanas.length)
-					throw new Error(MIN_PESTANAS);
-				return { lector: ocultas };
+				// Con lo que ya estaba guardado. Lanzar deshace la transacción: no se
+				// guarda nada.
+				const queda = permisosDe(data.rol, await guardadosDelRol(tx, data.rol));
+				if (!queda.pestanas.length) throw new Error(MIN_PESTANAS);
+				if (!cubre(yo, queda))
+					throw new Error("No puedes dar un permiso que tú no tienes.");
+				return { ok: true };
 			}),
 		),
 	);
 
 // --- Permisos de un usuario -------------------------------------------------------
 // Sigue a su rol (sin filas en permisos_usuario) o está personalizado: una copia
-// completa que los cambios del rol no tocan. Solo para lectores: un administrador
-// ve todo.
+// completa que los cambios del rol no tocan. No para administradores, que pueden
+// todo.
 export const guardarPermisosUsuario = createServerFn({ method: "POST" })
 	.validator(permisosUsuarioSchema)
 	.handler(async ({ data }) =>
-		conSesion("admin", (db) =>
+		conSesion([Permiso.ROLES_EDITAR], (db, yo) =>
 			db.transaction(async (tx) => {
-				// Bloquea la fila: dos administradores no guardan a la vez a la misma
-				// persona, ni le cambian el rol en medio.
-				const [u] = await tx
-					.select({ rol: usuarios.rol })
-					.from(usuarios)
-					.where(eq(usuarios.id, data.id))
-					.for("update");
-				if (!u) throw new Error("Ese usuario ya no existe.");
-				if (u.rol !== "lector")
+				if (data.id === yo.id)
+					throw new Error("No puedes cambiar tus propios permisos.");
+				const u = await usuarioGestionable(tx, yo, data.id);
+				if (esAdmin(u.rol))
 					throw new Error(
-						"Solo se personalizan los permisos de un lector: un administrador ve todo.",
+						"Un administrador tiene todos los permisos: no se personalizan.",
 					);
 				await tx
 					.delete(permisosUsuario)
 					.where(eq(permisosUsuario.usuarioId, data.id));
-				if (!data.permitidos) return { ok: true };
-				const copia = copiaPermisos(data.permitidos);
+				const copia = data.permitidos ? copiaPermisos(data.permitidos) : [];
+				const queda = permisosDe(
+					u.rol,
+					await guardadosDelRol(tx, u.rol),
+					copia,
+				);
 				// Lanzar deshace la transacción: no se guarda nada.
-				if (!permisosDe("lector", [], copia).pestanas.length)
-					throw new Error(MIN_PESTANAS);
-				await tx
-					.insert(permisosUsuario)
-					.values(copia.map((c) => ({ ...c, usuarioId: data.id })));
+				if (!queda.pestanas.length) throw new Error(MIN_PESTANAS);
+				if (!cubre(yo, queda))
+					throw new Error("No puedes dar un permiso que tú no tienes.");
+				if (copia.length)
+					await tx
+						.insert(permisosUsuario)
+						.values(copia.map((c) => ({ ...c, usuarioId: data.id })));
 				return { ok: true };
 			}),
 		),

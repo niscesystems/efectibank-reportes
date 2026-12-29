@@ -1156,24 +1156,6 @@ body {
 	color: var(--navy);
 	overflow-wrap: anywhere;
 }
-.rp .cu-usuarios {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-}
-.rp .cu-cab {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	align-items: flex-end;
-	gap: 12px;
-}
-.rp .cu-cab .rp-sub {
-	max-width: 72ch;
-}
-.rp .cu-tu {
-	color: var(--muted);
-}
 .rp .cu-estado {
 	display: inline-flex;
 	align-items: center;
@@ -1188,10 +1170,6 @@ body {
 }
 .rp .cu-estado.bloqueado::before {
 	background: #c5221f;
-}
-.rp .cu-acc-btns {
-	display: inline-flex;
-	gap: 16px;
 }
 .rp dialog.cu-dlg {
 	box-sizing: border-box;
@@ -1497,10 +1475,285 @@ body {
 	}
 }
 
-/* Permisos por rol (Usuarios): matriz de casillas, como la plantilla de ALSI. */
-.rp .cu-permisos {
-	margin-top: 28px;
+/* Usuarios, roles y permisos: roles a la izquierda; personas y permisos del rol
+   abierto a la derecha, como en la imagen que dio el dueño (2026-12-29). */
+.rp .ur-cab {
+	margin-bottom: 16px;
 }
+.rp .ur {
+	display: grid;
+	grid-template-columns: 290px minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+.rp .ur-lado {
+	position: sticky;
+	top: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	box-sizing: border-box;
+	max-height: calc(100dvh - 32px);
+	overflow-y: auto;
+	padding: 16px 14px;
+}
+.rp .ur-roles {
+	display: grid;
+	gap: 4px;
+	margin: 6px 0 8px;
+	padding: 0;
+	list-style: none;
+}
+.rp .ur-rol {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: 10px;
+	background: none;
+	color: var(--navy);
+	font: inherit;
+	font-size: 13px;
+	line-height: 1.55;
+	text-align: left;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+.rp .ur-rol > * {
+	display: block;
+}
+.rp .ur-rol b {
+	font-size: 14px;
+	font-weight: 600;
+}
+.rp .ur-rol small {
+	font-size: 13px;
+	color: var(--muted);
+}
+.rp .ur-rol:hover {
+	background: var(--bg);
+}
+.rp .ur-rol[aria-current] {
+	background: #dcebf8;
+}
+.rp .ur-rol:focus-visible,
+.rp .ur-agregar select:focus-visible {
+	outline: 2px solid var(--link);
+	outline-offset: 1px;
+}
+.rp .ur-nadie {
+	padding: 10px 12px;
+	font-size: 13px;
+	color: var(--muted);
+}
+.rp .ur-lado .rp-pill {
+	flex: none;
+	justify-content: center;
+}
+.rp .ur-rol-abierto {
+	box-sizing: border-box;
+	min-width: 0;
+	padding: 18px;
+}
+.rp .ur-tit {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 4px 16px;
+}
+.rp .ur-tit h3 {
+	margin: 0;
+	font-size: 21px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.rp .ur-agregar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 14px;
+	margin: 16px 0 10px;
+	font-size: 14px;
+}
+.rp .ur-agregar b {
+	font-weight: 600;
+}
+.rp .ur-agregar select {
+	width: 290px;
+	max-width: 100%;
+	height: 36px;
+	padding: 0 10px;
+	border: 1px dashed var(--link);
+	border-radius: 10px;
+	background: #fff;
+	color: var(--link);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.rp .ur-agregar option {
+	color: var(--navy);
+}
+.rp .ur-personas {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.rp .ur-persona {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px 20px;
+	padding: 11px 14px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--bg);
+	font-size: 13px;
+}
+.rp .ur-persona.on {
+	border-color: var(--link);
+	background: #dcebf8;
+}
+.rp .ur-quien {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 12px;
+	min-width: 0;
+	color: var(--label);
+	overflow-wrap: anywhere;
+}
+.rp .ur-quien b {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--navy);
+}
+.rp .ur-propios {
+	font-weight: 500;
+	color: var(--navy);
+}
+.rp .ur-acc {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+}
+.rp .ur-acc .rp-link,
+.rp .ur-mas {
+	font-size: 13px;
+}
+.rp .ur-mas {
+	margin-top: 8px;
+}
+.rp .ur-permisos {
+	margin-top: 16px;
+}
+.rp .ur-grupo {
+	display: grid;
+	grid-template-columns: 178px minmax(0, 1fr);
+	gap: 10px 16px;
+	min-width: 0;
+	margin: 0;
+	padding: 20px 0;
+	border: 0;
+	border-top: 1px solid var(--line);
+}
+.rp .ur-grupo:last-child {
+	padding-bottom: 4px;
+}
+.rp .ur-grupo-t {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	font-size: 14px;
+}
+.rp .ur-grupo-t b {
+	font-weight: 600;
+	line-height: 1.35;
+}
+.rp .ur-grupo-t small {
+	font-size: 12.5px;
+	color: var(--muted);
+}
+.rp .ur-grupo-t .rp-link {
+	font-size: 12.5px;
+}
+.rp .ur-aviso {
+	font-size: 12.5px;
+	color: #0b6b46;
+}
+.rp .ur-aviso.err {
+	color: #c5221f;
+}
+.rp .ur-casillas {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+	gap: 16px;
+}
+.rp .ur-casilla {
+	display: flex;
+	gap: 10px;
+	font-size: 14px;
+	line-height: 1.35;
+	cursor: pointer;
+}
+.rp .ur-casilla input {
+	flex: none;
+	width: 19px;
+	height: 19px;
+	margin: 0;
+	accent-color: var(--navy);
+	cursor: inherit;
+}
+.rp .ur-casilla:has(:disabled) {
+	cursor: default;
+}
+.rp .ur-casilla.sin {
+	color: var(--muted);
+}
+.rp .ur-casilla.sin input:checked {
+	opacity: 0.45;
+}
+.rp .ur-casilla small {
+	display: block;
+	font-size: 12px;
+}
+@media (max-width: 900px) {
+	.rp .ur {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.rp .ur-lado {
+		position: static;
+		max-height: none;
+	}
+	.rp .ur-roles {
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	}
+}
+@media (max-width: 640px) {
+	.rp .ur-grupo {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	/* El grupo y su cuenta en una línea, encima de sus casillas. */
+	.rp .ur-grupo-t {
+		flex-flow: row wrap;
+		align-items: baseline;
+		gap: 2px 10px;
+	}
+	.rp .ur-casillas {
+		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	}
+	.rp .ur-agregar select {
+		width: 100%;
+	}
+}
+/* Permisos de una persona (diálogo): sus casillas junto a las de su rol. */
 .rp table.cu-matriz th,
 .rp table.cu-matriz td {
 	text-align: center;
@@ -1546,27 +1799,6 @@ body {
 }
 .rp .cu-matriz input[type="checkbox"]:disabled {
 	cursor: not-allowed;
-}
-.rp .cu-matriz .cu-grupo small {
-	display: block;
-	font-weight: 400;
-	color: var(--muted);
-}
-.rp .cu-matriz td.cu-todas {
-	background: var(--bg);
-	font-size: 13px;
-	white-space: nowrap;
-}
-.rp .cu-matriz .cu-todas .rp-link:disabled {
-	color: var(--muted);
-	cursor: default;
-	text-decoration: none;
-}
-.rp .cu-propios {
-	display: block;
-	font-size: 12px;
-	font-weight: 400;
-	color: var(--muted);
 }
 /* Permisos de un usuario: el título y los botones quedan fijos y solo se
    desplaza la lista, así "Guardar permisos" siempre está a la vista. */

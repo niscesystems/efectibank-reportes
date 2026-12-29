@@ -50,6 +50,27 @@
       "when": 1798527802243,
       "tag": "20261229070322_permisos_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798529948853,
+      "tag": "20261229073908_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798529950614,
+      "tag": "20261229073910_roles_base",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798529952439,
+      "tag": "20261229073912_roles_en_tabla",
+      "breakpoints": true
     }
   ]
 }

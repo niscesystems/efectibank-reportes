@@ -16,6 +16,7 @@ import {
 import { usePuede, useUsuario } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
 import { colfAlEntrar, colsDeExcel } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import { filtrosPermitidos } from "#/lib/cuenta";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
@@ -59,7 +60,7 @@ function PaginaConstructor() {
 	const guardados = useGuardados();
 	const usuario = useUsuario();
 	const permitidas = usuario.columnas;
-	const cols = usePuede()("constructor:columnas") ? rcols : undefined;
+	const cols = usePuede()(Permiso.REPORTES_COLUMNAS) ? rcols : undefined;
 	// Solo los filtros que tiene a la vista (el servidor ignora los otros).
 	const filtros = filtrosPermitidos(pedido, "constructor", usuario, rep);
 	return (

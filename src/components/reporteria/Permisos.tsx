@@ -1,216 +1,199 @@
-// Permisos del lector en la pantalla Usuarios: los de su rol (tabla al final) y
-// los de una persona (diálogo), sobre el mismo catálogo (GRUPOS_PERMISO). El
-// administrador y la cuenta maestra ven todo y no se configuran. El servidor es
-// el que decide; aquí solo se marca.
+// Permisos en la pantalla Usuarios: los de un rol (casillas por grupo, se guardan
+// al marcar) y los de una persona (diálogo), sobre el mismo catálogo
+// (GRUPOS_PERMISO). El servidor es el que decide; aquí solo se marca.
 
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { Permiso } from "#/lib/constants";
 import {
-	type CambioPermiso,
 	copiaPermisos,
+	esAdmin,
 	GRUPOS_PERMISO,
+	type GrupoPermisos,
 	IDS_PERMISO,
 	MIN_PESTANAS,
-	NOMBRE_ROL,
 	permisosDe,
 	permisosVigentes,
 	sinEfecto,
 	tienePermiso,
 } from "#/lib/cuenta";
 import {
+	type FilaRol,
 	type FilaUsuario,
 	guardarPermisos,
 	guardarPermisosUsuario,
-	obtenerPermisos,
 } from "#/server/usuarios";
-import { Dialogo, mensajeError, nombreDe } from "./Cuenta";
+import { Dialogo, mensajeError, nombreDe, useUsuario } from "./Cuenta";
 
-const LECTOR = NOMBRE_ROL.lector;
+const NO_LO_TIENES = "Tú no lo tienes, así que no lo puedes dar.";
 
-// "Todos · Ninguno" va solo en los datos: en una pestaña basta con no verla.
-const DATOS = GRUPOS_PERMISO.filter((g) => g.id === "datos").flatMap((g) =>
-	g.permisos.map((p) => p.id),
-);
+// Cuántos permisos del catálogo rigen para un rol.
+export const cuantosPermisos = (rol: FilaRol) =>
+	permisosVigentes(esAdmin(rol.id) ? () => true : tienePermiso(rol.permisos))
+		.length;
 
-// Junto a su rol, si ya no lo sigue.
-export function Propios({ u }: { u: FilaUsuario }) {
-	if (!u.propios.length) return null;
-	return <small className="cu-propios">Permisos personalizados</small>;
-}
-
-// "Permisos por rol". Cada casilla se guarda al marcarla y rige desde la
-// siguiente página que abra el lector. `ocultas`: los permisos que no tiene.
-export function Permisos({
-	ocultas,
-	setOcultas,
+// Los permisos de un rol. Cada casilla se guarda al marcarla y rige desde la
+// siguiente página que abra cada persona. Se puede marcar varias seguidas: se
+// ven al instante y se guardan en orden. `editable`: si quien mira los cambia.
+export function PermisosRol({
+	rol,
+	editable,
 }: {
-	ocultas: string[];
-	setOcultas: (o: string[]) => void;
+	rol: FilaRol;
+	editable: boolean;
 }) {
+	const router = useRouter();
+	const yo = useUsuario();
 	const guardar = useServerFn(guardarPermisos);
-	const releer = useServerFn(obtenerPermisos);
-	const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
-	const [ocupado, setOcupado] = useState(false);
-	const tiene = tienePermiso(ocultas);
-	const con = (ids: readonly string[], ve: boolean) =>
-		ve
-			? ocultas.filter((o) => !ids.includes(o))
-			: [...new Set([...ocultas, ...ids])];
+	// Lo marcado que todavía no volvió del servidor, encima de lo guardado.
+	const [marcados, setMarcados] = useState<ReadonlyMap<Permiso, boolean>>(
+		new Map(),
+	);
+	const [aviso, setAviso] = useState<{
+		grupo: string;
+		t: string;
+		err?: boolean;
+	} | null>(null);
+	const cola = useRef({ n: 0, fin: Promise.resolve() });
 
-	// Se manda solo lo que cambió, y la respuesta trae cómo quedó todo (también
-	// lo que haya cambiado otro administrador). Si falla, se vuelve a leer lo
-	// guardado en vez de restaurar la copia de esta página.
-	const aplicar = async (ids: string[], ve: boolean, hecho: string) => {
-		const antes = ocultas;
-		const cambios: CambioPermiso[] = ids.map((permiso) => ({
-			permiso,
-			permitido: ve,
-		}));
-		setOcultas(con(ids, ve));
-		setOcupado(true);
-		setMsg(null);
-		try {
-			const r = await guardar({ data: { cambios } });
-			// Sin respuesta: la sesión venció y ya va al login.
-			if (!r) return;
-			setOcultas(r.lector);
-			setMsg({ t: `Guardado: ${hecho}` });
-		} catch (e) {
-			setMsg({ t: mensajeError(e), err: true });
-			try {
-				const r = await releer();
-				setOcultas(r ? r.lector : antes);
-			} catch {
-				setOcultas(antes);
-			}
-		} finally {
-			setOcupado(false);
+	const guardado = esAdmin(rol.id) ? () => true : tienePermiso(rol.permisos);
+	const tiene = (id: Permiso) => marcados.get(id) ?? guardado(id);
+	const vigentes = new Set(permisosVigentes(tiene));
+
+	const aplicar = (grupo: string, ids: Permiso[], ve: boolean) => {
+		const luego = new Map(marcados);
+		for (const id of ids) luego.set(id, ve);
+		const conCambio = (id: Permiso) => luego.get(id) ?? guardado(id);
+		if (!ve && !IDS_PERMISO.some((id) => esPestanaVigente(id, conCambio))) {
+			setAviso({ grupo, t: MIN_PESTANAS, err: true });
+			return;
 		}
+		setMarcados(luego);
+		setAviso({ grupo, t: "Guardando…" });
+		const c = cola.current;
+		c.n++;
+		c.fin = c.fin.then(async () => {
+			let error = "";
+			try {
+				await guardar({
+					data: {
+						rol: rol.id,
+						cambios: ids.map((permiso) => ({ permiso, permitido: ve })),
+					},
+				});
+			} catch (e) {
+				error = mensajeError(e);
+			}
+			c.n--;
+			if (error) setAviso({ grupo, t: error, err: true });
+			// Con el último guardado se vuelve a leer todo: también lo que haya
+			// cambiado otra persona, y si algo falló, vuelve a como estaba.
+			if (c.n) return;
+			await router.invalidate({ sync: true });
+			if (c.n) return;
+			setMarcados(new Map());
+			if (!error) setAviso((a) => (a?.err ? a : { grupo, t: "Guardado" }));
+		});
 	};
-	const vigentes = permisosVigentes(tiene).length;
-	const nDatos = DATOS.filter(tiene).length;
 
 	return (
-		<section className="cu-usuarios cu-permisos" aria-labelledby="permisos-t">
-			<div className="cu-cab">
-				<div>
-					<h2 className="rp-h2" id="permisos-t">
-						Permisos por rol
-					</h2>
-					<p className="rp-sub">
-						Qué ve y qué puede usar cada rol. Los cambios se guardan al marcar y
-						rigen desde la siguiente página que abra. Quien tiene permisos
-						personalizados no cambia.
-					</p>
-				</div>
-			</div>
-			<div className="rp-tablewrap">
-				<table className="rp-table cu-matriz">
-					<caption className="sr-only">
-						Permisos por rol: el lector tiene {vigentes} de {IDS_PERMISO.length}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">Permiso</th>
-							<th scope="col">
-								{NOMBRE_ROL.admin}
-								<small>siempre todo</small>
-							</th>
-							<th scope="col">
-								{LECTOR}
-								<small>
-									{vigentes} de {IDS_PERMISO.length} permisos
-								</small>
-							</th>
-						</tr>
-					</thead>
-					{GRUPOS_PERMISO.map((g) => (
-						<tbody key={g.id}>
-							<tr className="cu-grupo">
-								<th scope="rowgroup" colSpan={g.id === "datos" ? 2 : 3}>
-									{g.t}
-								</th>
-								{g.id === "datos" ? (
-									<td className="cu-todas">
-										<button
-											type="button"
-											className="rp-link"
-											disabled={ocupado || nDatos === DATOS.length}
-											onClick={() =>
-												aplicar(DATOS, true, "el lector ve todos los datos.")
-											}
-										>
-											Todos
-										</button>
-										<span aria-hidden="true"> · </span>
-										<button
-											type="button"
-											className="rp-link"
-											disabled={ocupado || nDatos === 0}
-											onClick={() =>
-												aplicar(DATOS, false, "el lector no ve esos datos.")
-											}
-										>
-											Ninguno
-										</button>
-									</td>
-								) : null}
-							</tr>
-							{g.permisos.map((p) => {
-								const ve = tiene(p.id);
-								const motivo = ve ? sinEfecto(p.id, tiene) : null;
-								// La última pestaña que le queda no se puede quitar.
-								const ultima =
-									ve &&
-									!motivo &&
-									!permisosDe("lector", con([p.id], false)).pestanas.length;
-								const nombre = `${g.t}, ${p.t}`;
-								return (
-									<tr key={p.id} className={motivo ? "cu-sin" : undefined}>
-										<th scope="row">
-											<label htmlFor={`rol-${p.id}`}>{p.t}</label>
-											{motivo ? <small>{motivo}</small> : null}
-										</th>
-										<td>
-											<input
-												type="checkbox"
-												checked
-												disabled
-												aria-label={`${NOMBRE_ROL.admin}: ${nombre} (siempre)`}
-											/>
-										</td>
-										<td>
-											<input
-												id={`rol-${p.id}`}
-												type="checkbox"
-												checked={ve}
-												disabled={ocupado || ultima}
-												title={ultima ? MIN_PESTANAS : undefined}
-												aria-label={`${LECTOR}: ${nombre}`}
-												onChange={(e) =>
-													aplicar(
-														[p.id],
-														e.target.checked,
-														`${nombre}, ${e.target.checked ? "permitido" : "quitado"} al lector.`,
-													)
-												}
-											/>
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					))}
-				</table>
-			</div>
-			<p
-				className={msg ? `cu-aviso ${msg.err ? "err" : "ok"}` : "sr-only"}
-				role={msg?.err ? "alert" : "status"}
-			>
-				{msg?.t ?? ""}
-			</p>
-		</section>
+		<div className="ur-permisos">
+			{GRUPOS_PERMISO.map((g) => {
+				const ids = g.permisos.map((p) => p.id);
+				const n = ids.filter((id) => vigentes.has(id)).length;
+				const faltan = ids.filter(
+					(id) => !tiene(id) && yo.permisos.includes(id),
+				);
+				return (
+					<fieldset key={g.id} className="ur-grupo">
+						<legend className="sr-only">{g.t}</legend>
+						<div className="ur-grupo-t">
+							<b aria-hidden="true">{g.t}</b>
+							<small>
+								{n} de {ids.length}
+							</small>
+							{/* Solo en los datos: en una pestaña basta con no verla. */}
+							{g.id === "datos" && editable ? (
+								<button
+									type="button"
+									className="rp-link"
+									onClick={() =>
+										aplicar(
+											g.id,
+											faltan.length ? faltan : ids,
+											faltan.length > 0,
+										)
+									}
+								>
+									{faltan.length ? "Marcar todos" : "Quitar todos"}
+								</button>
+							) : null}
+							<span
+								className={`ur-aviso${aviso?.err ? " err" : ""}`}
+								role={aviso?.err ? "alert" : "status"}
+							>
+								{aviso?.grupo === g.id ? aviso.t : null}
+							</span>
+						</div>
+						<div className="ur-casillas">
+							{g.permisos.map((p) => (
+								<Casilla
+									key={p.id}
+									p={p}
+									ve={tiene(p.id)}
+									motivo={
+										tiene(p.id)
+											? sinEfecto(p.id, tiene)
+											: editable && !yo.permisos.includes(p.id)
+												? NO_LO_TIENES
+												: null
+									}
+									bloqueada={
+										!editable || (!tiene(p.id) && !yo.permisos.includes(p.id))
+									}
+									onCambio={(ve) => aplicar(g.id, [p.id], ve)}
+								/>
+							))}
+						</div>
+					</fieldset>
+				);
+			})}
+		</div>
+	);
+}
+
+// Si `id` es una pestaña que se vería con esos permisos.
+const esPestanaVigente = (id: Permiso, tiene: (id: Permiso) => boolean) =>
+	GRUPOS_PERMISO.some((g) => g.id === id) && tiene(id) && !sinEfecto(id, tiene);
+
+function Casilla({
+	p,
+	ve,
+	motivo,
+	bloqueada,
+	onCambio,
+}: {
+	p: GrupoPermisos["permisos"][number];
+	ve: boolean;
+	// Por qué no hace efecto o no se puede marcar.
+	motivo: string | null;
+	bloqueada: boolean;
+	onCambio: (ve: boolean) => void;
+}) {
+	return (
+		<label className={`ur-casilla${motivo ? " sin" : ""}`}>
+			<input
+				type="checkbox"
+				checked={ve}
+				disabled={bloqueada}
+				onChange={(e) => onCambio(e.target.checked)}
+			/>
+			<span>
+				{p.t}
+				{motivo ? <small>{motivo}</small> : null}
+			</span>
+		</label>
 	);
 }
 
@@ -219,28 +202,30 @@ export function Permisos({
 // llegan. Se guarda todo junto con el botón.
 export function PermisosUsuario({
 	u,
-	ocultas,
+	rol,
 	onCerrar,
 }: {
 	u: FilaUsuario;
-	// Los permisos que su rol no tiene.
-	ocultas: string[];
+	rol: FilaRol;
 	onCerrar: () => void;
 }) {
 	const router = useRouter();
 	const guardar = useServerFn(guardarPermisosUsuario);
-	const delRol = tienePermiso(ocultas);
+	const yo = useUsuario();
+	const delRol = tienePermiso(rol.permisos);
 	const eraPersonal = u.propios.length > 0;
-	const antes = tienePermiso(ocultas, u.propios);
+	const antes = tienePermiso(rol.permisos, u.propios);
 	const [personal, setPersonal] = useState(eraPersonal);
 	// Su copia: la guardada o, si seguía al rol, la del rol en este momento.
-	const [suyos, setSuyos] = useState(() => new Set(IDS_PERMISO.filter(antes)));
+	const [suyos, setSuyos] = useState(
+		() => new Set<Permiso>(IDS_PERMISO.filter(antes)),
+	);
 	const [general, setGeneral] = useState("");
 	const [ocupado, setOcupado] = useState(false);
 
-	const tiene = personal ? (id: string) => suyos.has(id) : delRol;
+	const tiene = personal ? (id: Permiso) => suyos.has(id) : delRol;
 	const sinPestanas =
-		personal && !permisosDe("lector", [], copiaPermisos(suyos)).pestanas.length;
+		personal && !permisosDe(rol.id, [], copiaPermisos(suyos)).pestanas.length;
 	const cambio =
 		personal !== eraPersonal ||
 		(personal && IDS_PERMISO.some((id) => suyos.has(id) !== antes(id)));
@@ -289,7 +274,7 @@ export function PermisosUsuario({
 					<legend className="sr-only">De dónde salen sus permisos</legend>
 					{modo(
 						false,
-						`Los del rol ${LECTOR}`,
+						`Los del rol ${rol.nombre}`,
 						"Si el rol cambia, también cambian los suyos.",
 					)}
 					{modo(
@@ -306,7 +291,7 @@ export function PermisosUsuario({
 						<thead>
 							<tr>
 								<th scope="col">Permiso</th>
-								<th scope="col">Rol {LECTOR}</th>
+								<th scope="col">Rol {rol.nombre}</th>
 								<th scope="col">Esta persona</th>
 							</tr>
 						</thead>
@@ -319,7 +304,13 @@ export function PermisosUsuario({
 								</tr>
 								{g.permisos.map((p) => {
 									const ve = tiene(p.id);
-									const motivo = ve ? sinEfecto(p.id, tiene) : null;
+									// Un permiso que quien edita no tiene no se puede dar.
+									const ajeno = !ve && !yo.permisos.includes(p.id);
+									const motivo = ve
+										? sinEfecto(p.id, tiene)
+										: ajeno && personal
+											? NO_LO_TIENES
+											: null;
 									const id = `perm-${p.id}`;
 									return (
 										<tr
@@ -336,7 +327,7 @@ export function PermisosUsuario({
 													id={id}
 													type="checkbox"
 													checked={ve}
-													disabled={ocupado || !personal}
+													disabled={ocupado || !personal || ajeno}
 													aria-label={`${nombreDe(u)}: ${g.t}, ${p.t}`}
 													onChange={(e) => {
 														const si = e.target.checked;

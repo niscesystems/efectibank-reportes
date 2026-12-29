@@ -13,7 +13,14 @@ import {
 	nFiltros,
 	tareasPorDefecto,
 } from "#/lib/balas";
-import { esAdmin, PESTANAS, type Pestana, SIN_PERMISO } from "#/lib/cuenta";
+import { Permiso } from "#/lib/constants";
+import {
+	PERMISO_EXCEL,
+	PERMISO_FILTROS,
+	PESTANAS,
+	type Pestana,
+	SIN_PERMISO,
+} from "#/lib/cuenta";
 import type { FuenteExcel } from "#/lib/excel/descargar";
 import type { Carga, Marco as DatosMarco } from "#/server/balas";
 import {
@@ -48,6 +55,8 @@ export const sinDefectos = (prev: Record<string, unknown>) =>
 				k !== "per" &&
 				// La búsqueda y el resaltado del Glosario son solo de esa pestaña.
 				k !== "gq" &&
+				// El rol abierto es de la pantalla Usuarios.
+				k !== "rol" &&
 				k !== "gsel" &&
 				!(k in DEFECTOS && JSON.stringify(v) === JSON.stringify(DEFECTOS[k])),
 		),
@@ -305,15 +314,15 @@ export function Marco({
 }) {
 	const { cargar, msg, setMsg, ocupado, revision, aplicar, cancelar } =
 		useCargarArchivo();
-	// Solo un admin carga el Excel; el lector no ve el botón ni puede arrastrarlo.
+	// Sin permiso para cargar el Excel no se ve el botón ni se puede arrastrar.
 	const { usuario } = sesionApi.useLoaderData();
-	const admin = esAdmin(usuario.rol);
+	const puedeCargar = usePuede()(Permiso.ARCHIVO_CARGAR);
 	const puede = usePuede();
 	// Sin permiso, el panel de filtros o el botón de Excel no se ven.
 	const sinPanel =
-		sinNada || (pestana !== "glosario" && !puede(`${pestana}:filtros`));
+		sinNada || (pestana !== "glosario" && !puede(PERMISO_FILTROS[pestana]));
 	const sinExcel =
-		sinNada || (pestana !== "glosario" && !puede(`${pestana}:excel`));
+		sinNada || (pestana !== "glosario" && !puede(PERMISO_EXCEL[pestana]));
 	const panel = usePanel(panelOculto);
 	const input = useRef<HTMLInputElement>(null);
 	const raiz = useRef<HTMLDivElement>(null);
@@ -348,7 +357,7 @@ export function Marco({
 
 	// Arrastrar el Excel a cualquier parte de la página
 	useEffect(() => {
-		if (!admin) return;
+		if (!puedeCargar) return;
 		let cnt = 0;
 		const hayArchivo = (e: DragEvent) =>
 			[...(e.dataTransfer?.types ?? [])].includes("Files");
@@ -381,7 +390,7 @@ export function Marco({
 			window.removeEventListener("dragover", sobre);
 			window.removeEventListener("drop", suelta);
 		};
-	}, [cargar, admin]);
+	}, [cargar, puedeCargar]);
 
 	// Escape cierra la hoja de filtros en celular
 	const { movil, abierto, cerrar } = panel;
@@ -496,7 +505,7 @@ export function Marco({
 						</div>
 						<div className="rp-dl">
 							<div className="rp-dl-btns">
-								{admin ? botonCargar("rp-pill rp-cargar") : null}
+								{puedeCargar ? botonCargar("rp-pill rp-cargar") : null}
 								<input
 									type="file"
 									ref={input}
@@ -651,7 +660,9 @@ export function Marco({
 						{vacio ? (
 							<SinArchivo
 								boton={
-									admin ? botonCargar("rp-pill rp-primary rp-vacio-btn") : null
+									puedeCargar
+										? botonCargar("rp-pill rp-primary rp-vacio-btn")
+										: null
 								}
 								msg={msg}
 							/>

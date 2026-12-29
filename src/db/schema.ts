@@ -14,7 +14,7 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
-import { ESTADOS_USUARIO, ROLES } from "#/lib/cuenta";
+import { ESTADOS_USUARIO } from "#/lib/cuenta";
 
 // --- Balas de plata -----------------------------------------------------------
 // Copia columna por columna del Excel "balas de plata": hoja Reqs_instalados_V1
@@ -143,11 +143,18 @@ export const cargas = pgTable("cargas", {
 });
 
 // --- Usuarios y sesiones ------------------------------------------------------
-// Acceso con correo y contraseña. Admin gestiona todo (carga el Excel y los
-// usuarios); lector solo lee. Un usuario bloqueado no puede entrar y pierde
-// sus sesiones.
+// Acceso con usuario o correo y contraseña. Lo que ve y puede cada uno sale de su
+// rol. Un usuario bloqueado no puede entrar y pierde sus sesiones.
 
-export const rolUsuario = pgEnum("rol_usuario", ROLES);
+// Los tres base (root, admin y lector, sembrados por la migración roles_base) y
+// los que se crean en la pantalla Usuarios, con un uuid por id.
+export const roles = pgTable("roles", {
+	id: text().primaryKey(),
+	nombre: text().notNull().unique(),
+	creadoEn: creadoEn(),
+	actualizadoEn: actualizadoEn(),
+});
+
 export const estadoUsuario = pgEnum("estado_usuario", ESTADOS_USUARIO);
 
 export const usuarios = pgTable(
@@ -163,15 +170,16 @@ export const usuarios = pgTable(
 		email: text("email").unique(),
 		// "pbkdf2-sha256$<iteraciones>$<sal>$<hash>" (ver src/lib/contrasena.ts).
 		contrasenaHash: text("contrasena_hash").notNull(),
-		rol: rolUsuario("rol").notNull().default("lector"),
+		rol: text("rol")
+			.notNull()
+			.default("lector")
+			.references(() => roles.id),
 		estado: estadoUsuario("estado").notNull().default("activo"),
 		creadoEn: creadoEn(),
 		actualizadoEn: actualizadoEn(),
 	},
-	// Una sola cuenta maestra (root): lo cuidan db:usuario y la pantalla Usuarios,
-	// que no deja asignar ese rol. En la base no se puede: un índice parcial
-	// sobre el enum no admite el cast a texto ni el valor recién agregado en la
-	// misma transacción de la migración.
+	// Una sola cuenta maestra (root): lo cuidan db:root y la pantalla Usuarios, que
+	// no deja asignar ese rol.
 	(t) => [
 		// Todos tienen con qué entrar: usuario, correo o los dos.
 		check(
@@ -181,15 +189,17 @@ export const usuarios = pgTable(
 	],
 );
 
-// Permisos por rol que marca un administrador en la pantalla Usuarios: una fila
+// Permisos por rol que se marcan en la pantalla Usuarios: una fila
 // por permiso del catálogo (GRUPOS_PERMISO en src/lib/cuenta.ts), por su id:
 // "tareas", "detalle:excel", "datos:ficha", "fecha:fecha_produccion". El
 // administrador y la cuenta maestra ven todo sin filas aquí. Sin fila, el permiso
-// está concedido.
+// está concedido, salvo los de administración (admin:*).
 export const permisosRol = pgTable(
 	"permisos_rol",
 	{
-		rol: rolUsuario("rol").notNull(),
+		rol: text("rol")
+			.notNull()
+			.references(() => roles.id, { onDelete: "cascade" }),
 		permiso: text().notNull(),
 		permitido: boolean().notNull(),
 		actualizadoEn: actualizadoEn(),
@@ -199,7 +209,7 @@ export const permisosRol = pgTable(
 
 // Permisos personalizados de un usuario: una copia completa del catálogo, que los
 // cambios de su rol (permisos_rol) no tocan. Sin filas, el usuario sigue a su
-// rol. Solo se usan con lectores.
+// rol. No se usan con administradores.
 export const permisosUsuario = pgTable(
 	"permisos_usuario",
 	{

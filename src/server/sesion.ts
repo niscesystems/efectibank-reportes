@@ -92,7 +92,7 @@ export const cerrarSesion = createServerFn({ method: "POST" }).handler(
 export const cambiarContrasena = createServerFn({ method: "POST" })
 	.validator(cambioSchema)
 	.handler(async ({ data }) =>
-		conSesion("lector", async (db, yo) => {
+		conSesion([], async (db, yo) => {
 			const [u] = await db
 				.select({ hash: usuarios.contrasenaHash })
 				.from(usuarios)

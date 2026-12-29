@@ -19,7 +19,7 @@ import {
 	type TareaVista,
 	WIDE,
 } from "#/lib/balas";
-import type { Funcion } from "#/lib/cuenta";
+import { Permiso } from "#/lib/constants";
 import type { Detalle as DatosDetalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import { useColumnas, usePuede } from "./Cuenta";
@@ -84,7 +84,7 @@ export function Detalle({
 					<b>{fmt(datos.prd)}</b> en Producción, <b>{fmt(datos.pre)}</b> en
 					Pre-Producción y <b>{fmt(datos.sin)}</b> sin estado.
 				</p>
-				{puede("detalle:columnas") ? (
+				{puede(Permiso.SOLICITUDES_COLUMNAS) ? (
 					<Columnas
 						conteo={conteo}
 						visibles={visibles}
@@ -134,12 +134,12 @@ export function Detalle({
 }
 
 // Cómo volver a ver filas, solo con los controles que tiene a la vista.
-function ayudaSinFilas(puede: (f: Funcion) => boolean) {
+function ayudaSinFilas(puede: (p: Permiso) => boolean) {
 	const pasos = [
-		puede("detalle:buscador") && "borra la búsqueda",
-		puede("detalle:periodo") && "amplía el periodo",
-		puede("detalle:estados") && "usa “Quitar estados”",
-		puede("detalle:filtros") && "revisa el botón Filtros",
+		puede(Permiso.SOLICITUDES_BUSCADOR) && "borra la búsqueda",
+		puede(Permiso.SOLICITUDES_PERIODO) && "amplía el periodo",
+		puede(Permiso.SOLICITUDES_ESTADOS) && "usa “Quitar estados”",
+		puede(Permiso.SOLICITUDES_FILTROS) && "revisa el botón Filtros",
 	].filter((p) => p !== false);
 	if (!pasos.length) return "";
 	const texto = new Intl.ListFormat("es", { type: "disjunction" }).format(

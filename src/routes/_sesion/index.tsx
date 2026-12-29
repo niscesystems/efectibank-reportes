@@ -22,6 +22,7 @@ import {
 	perSchema,
 	sonPorDefecto,
 } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import { filtrosPermitidos } from "#/lib/cuenta";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
@@ -62,7 +63,7 @@ function PaginaDetalle() {
 	// Las columnas que no puede ver tampoco van en el Excel.
 	const permitidas = usuario.columnas;
 	// Sin elegir columnas, las del inicio.
-	const cols = puede("detalle:columnas") ? elegidas : undefined;
+	const cols = puede(Permiso.SOLICITUDES_COLUMNAS) ? elegidas : undefined;
 	// Solo los filtros que tiene a la vista (el servidor ignora los otros).
 	const filtros = filtrosPermitidos(pedido, "detalle", usuario);
 	return (
@@ -88,20 +89,20 @@ function PaginaDetalle() {
 			<Detalle
 				titulo="Solicitudes"
 				buscador={
-					puede("detalle:buscador") ? (
+					puede(Permiso.SOLICITUDES_BUSCADOR) ? (
 						<Buscador filtros={filtros} actualizar={actualizar} sinLimpiar />
 					) : null
 				}
 				estados={
 					<>
-						{puede("detalle:periodo") ? (
+						{puede(Permiso.SOLICITUDES_PERIODO) ? (
 							<Periodo
 								filtros={filtros}
 								sinFecha={datos.sinFechaPeriodo}
 								actualizar={actualizar}
 							/>
 						) : null}
-						{puede("detalle:estados") ? (
+						{puede(Permiso.SOLICITUDES_ESTADOS) ? (
 							<Recorrido
 								segmentos={datos.segmentos}
 								filtros={filtros}

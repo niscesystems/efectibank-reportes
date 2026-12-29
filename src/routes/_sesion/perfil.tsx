@@ -7,15 +7,17 @@ import {
 	MarcoCuenta,
 	mensajeError,
 } from "#/components/reporteria/Cuenta";
-import { cambioSchema, NOMBRE_ROL, type Rol } from "#/lib/cuenta";
+import { cambioSchema, PESTANAS, type Usuario } from "#/lib/cuenta";
 import { cambiarContrasena } from "#/server/sesion";
 
-const QUE_PUEDE: Record<Rol, string> = {
-	root: "puede todo y gestiona a todos los usuarios",
-	admin: "ve todo, carga el Excel y gestiona usuarios",
-	lector:
-		"ve las pestañas y fechas que le deja un administrador, la ficha y descarga Excel",
-};
+const quePuede = (u: Usuario) =>
+	u.rol === "root"
+		? "puede todo y gestiona a todos los usuarios"
+		: u.rol === "admin"
+			? "puede todo: ve todo, carga el Excel y gestiona usuarios y roles"
+			: `ve ${new Intl.ListFormat("es").format(
+					PESTANAS.filter((p) => u.pestanas.includes(p.id)).map((p) => p.t),
+				)}`;
 
 export const Route = createFileRoute("/_sesion/perfil")({
 	head: () => ({
@@ -82,8 +84,8 @@ function Perfil() {
 						<dd>{u.email ?? <span className="cu-ayuda">Sin correo</span>}</dd>
 						<dt>Rol</dt>
 						<dd>
-							{NOMBRE_ROL[u.rol]}
-							<span className="cu-ayuda">{` · ${QUE_PUEDE[u.rol]}`}</span>
+							{u.rolNombre}
+							<span className="cu-ayuda">{` · ${quePuede(u)}`}</span>
 						</dd>
 					</dl>
 					<p className="cu-ayuda">

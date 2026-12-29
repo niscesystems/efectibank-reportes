@@ -18,6 +18,7 @@ import {
 	tareas,
 } from "#/db/schema";
 import { isoDMY, lbl, TS_LBL } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import type { Carga } from "#/server/balas";
 import { conSesion } from "./acceso";
 
@@ -328,7 +329,9 @@ async function compararCon(
 // Muestra qué cambiaría el archivo, sin tocar la base.
 export const compararExcel = createServerFn({ method: "POST" })
 	.validator(archivoSchema)
-	.handler(({ data }) => conSesion("admin", (db) => compararCon(db, data)));
+	.handler(({ data }) =>
+		conSesion([Permiso.ARCHIVO_CARGAR], (db) => compararCon(db, data)),
+	);
 
 export type Aplicado = Carga & {
 	nuevos: number;
@@ -356,7 +359,7 @@ export const cargarExcel = createServerFn({ method: "POST" })
 	)
 	.handler(
 		async ({ data }): Promise<Aplicado> =>
-			conSesion("admin", (db) =>
+			conSesion([Permiso.ARCHIVO_CARGAR], (db) =>
 				db.transaction(async (tx) => {
 					// Una carga a la vez.
 					await tx.execute(sql`select pg_advisory_xact_lock(7210001)`);

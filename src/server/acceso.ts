@@ -4,8 +4,8 @@
 // contraseña borra sus sesiones y deja de valer en la siguiente petición.
 //
 // Todas las funciones de servidor que leen o escriben datos pasan por
-// `conSesion(requisito, …)`: sin sesión responden con un redirect a /login; con
-// un rol que no alcanza, con un error, y si piden una pestaña que el usuario no
+// `conSesion([Permiso.X], …)`: sin sesión responden con un redirect a /login; con
+// permisos que no alcanzan, con un error, y si piden una pestaña que el usuario no
 // tiene permitida, con un redirect a la primera que sí. Úsalo solo dentro de
 // los handlers, así el compilador lo saca del código del navegador.
 
@@ -13,14 +13,13 @@ import { redirect } from "@tanstack/react-router";
 import { deleteCookie, getCookie } from "@tanstack/react-start/server";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { conDb, type Database } from "#/db";
-import { sesiones, usuarios } from "#/db/schema";
+import { roles, sesiones, usuarios } from "#/db/schema";
+import type { Permiso } from "#/lib/constants";
 import { hashToken } from "#/lib/contrasena";
 import {
-	esAdmin,
-	type Funcion,
+	IDS_PESTANA,
 	inicioDe,
-	type PermisosPropios,
-	type Pestana,
+	type PermisosGuardados,
 	permisosDe,
 	SIN_FUNCION,
 	SIN_PERMISO,
@@ -38,13 +37,12 @@ const columnasUsuario = {
 	usuario: usuarios.usuario,
 	email: usuarios.email,
 	rol: usuarios.rol,
-	// Pestañas que un administrador le quitó a su rol, en la misma consulta.
-	// Columna escrita a mano: drizzle la dejaría sin calificar en la subconsulta.
-	ocultas: sql<
-		string[]
-	>`coalesce((select array_agg(p.permiso) from permisos_rol p where p.rol = "usuarios"."rol" and not p.permitido), '{}')`,
+	rolNombre: roles.nombre,
+	// Lo guardado para su rol, en la misma consulta. Columna escrita a mano:
+	// drizzle la dejaría sin calificar en la subconsulta.
+	delRol: sql<PermisosGuardados>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_rol p where p.rol = "usuarios"."rol"), '[]'::json)`,
 	// Su copia de permisos si está personalizado (entonces el rol no cuenta).
-	propios: sql<PermisosPropios>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
+	propios: sql<PermisosGuardados>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 };
 
 export async function leerSesion(db: Database): Promise<Usuario | null> {
@@ -54,6 +52,7 @@ export async function leerSesion(db: Database): Promise<Usuario | null> {
 		.select(columnasUsuario)
 		.from(sesiones)
 		.innerJoin(usuarios, eq(usuarios.id, sesiones.usuarioId))
+		.innerJoin(roles, eq(roles.id, usuarios.rol))
 		.where(
 			and(
 				eq(sesiones.tokenHash, await hashToken(token)),
@@ -63,26 +62,20 @@ export async function leerSesion(db: Database): Promise<Usuario | null> {
 		)
 		.limit(1);
 	if (!u) return null;
-	const { ocultas, propios, ...datos } = u;
-	return { ...datos, ...permisosDe(u.rol, ocultas, propios) };
+	const { delRol, propios, ...datos } = u;
+	return { ...datos, ...permisosDe(u.rol, delRol, propios) };
 }
 
-// "lector": cualquier sesión; "admin": administrador o cuenta maestra;
-// { pestana }: que pueda abrir alguna de esas pestañas (los datos que comparten
-// Detalle y Constructor, por ejemplo).
-export type Requisito =
-	| "lector"
-	| "admin"
-	| { pestana: Pestana | readonly Pestana[] };
-
-// Dentro de un handler: corta si no tiene esa función de la pestaña.
-export function exigir(usuario: Usuario, funcion: Funcion) {
-	if (!usuario.funciones.includes(funcion)) throw new Error(SIN_FUNCION);
+// Dentro de un handler: corta si no tiene ese permiso.
+export function exigir(usuario: Usuario, permiso: Permiso) {
+	if (!usuario.permisos.includes(permiso)) throw new Error(SIN_FUNCION);
 }
 
-// Abre la base, exige una sesión válida que cumpla `requisito` y corre `fn`.
+// Abre la base, exige una sesión válida con alguno de los `permisos` y corre `fn`.
+// Alcanza con uno; vacío, cualquier sesión. A quien le falta el de ver una pestaña
+// lo lleva a la primera que sí ve; los demás responden con un error.
 export function conSesion<T>(
-	requisito: Requisito,
+	permisos: readonly Permiso[],
 	fn: (db: Database, usuario: Usuario) => Promise<T>,
 ) {
 	return conDb(async (db) => {
@@ -91,15 +84,13 @@ export function conSesion<T>(
 			deleteCookie(COOKIE, { path: "/" });
 			throw redirect({ to: "/login" });
 		}
-		if (requisito === "admin" && !esAdmin(usuario.rol))
-			throw new Error(SIN_PERMISO);
-		if (typeof requisito === "object") {
-			const piden: readonly Pestana[] =
-				typeof requisito.pestana === "string"
-					? [requisito.pestana]
-					: requisito.pestana;
-			if (!piden.some((p) => usuario.pestanas.includes(p)))
+		if (
+			permisos.length &&
+			!permisos.some((p) => usuario.permisos.includes(p))
+		) {
+			if (IDS_PESTANA.some((p) => permisos.includes(p)))
 				throw redirect({ to: inicioDe(usuario.pestanas) });
+			throw new Error(SIN_PERMISO);
 		}
 		return fn(db, usuario);
 	});

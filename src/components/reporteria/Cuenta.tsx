@@ -1,5 +1,5 @@
-// Piezas de la cuenta: menú del usuario en el encabezado (Mi perfil, Usuarios
-// para el admin, Cerrar sesión), el marco de las pantallas de cuenta (mismo
+// Piezas de la cuenta: menú del usuario en el encabezado (Mi perfil, Usuarios y
+// roles para quien los gestiona, Cerrar sesión), el marco de las pantallas de cuenta (mismo
 // encabezado que la reportería, sin panel de filtros) y los campos de los
 // formularios. Clases cu-* en reporteria-app.css, con los colores del original.
 
@@ -7,34 +7,20 @@ import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useId, useRef } from "react";
 import type { Col } from "#/lib/balas";
-import {
-	esAdmin,
-	type Funcion,
-	NOMBRE_ROL,
-	PESTANAS,
-	type Pestana,
-} from "#/lib/cuenta";
+import type { Permiso } from "#/lib/constants";
+import { GESTION, PESTANAS } from "#/lib/cuenta";
 import { cerrarSesion } from "#/server/sesion";
 import { BotonCabecera } from "./Cabecera";
 import { sinDefectos } from "./Marco";
 
 const sesionApi = getRouteApi("/_sesion");
 
-// Si el usuario puede abrir esa pestaña (para no mostrar enlaces a las que no).
-// Si su rol puede abrir esa pestaña (o alguna de esas).
-export function usePuedeVer(pestana: Pestana | readonly Pestana[]) {
-	const { usuario } = sesionApi.useLoaderData();
-	const piden: readonly Pestana[] =
-		typeof pestana === "string" ? [pestana] : pestana;
-	return piden.some((p) => usuario.pestanas.includes(p));
-}
-
 export const useUsuario = () => sesionApi.useLoaderData().usuario;
 
-// Si puede usar una función de una pestaña o ver un dato (catálogo de permisos).
+// Si tiene un permiso: `const puede = usePuede(); puede(Permiso.TAREAS_VER)`.
 export function usePuede() {
-	const { funciones } = useUsuario();
-	return (f: Funcion) => funciones.includes(f);
+	const { permisos } = useUsuario();
+	return (p: Permiso) => permisos.includes(p);
 }
 
 // De las columnas con permiso (fechas y Tareas), las que puede ver. El servidor
@@ -90,14 +76,14 @@ export function MenuUsuario() {
 						{u.nombre} {u.apellido}
 					</b>
 					<span className="cu-dato">{u.usuario ?? u.email}</span>
-					<span className="cu-rol">{NOMBRE_ROL[u.rol]}</span>
+					<span className="cu-rol">{u.rolNombre}</span>
 				</div>
 				<Link to="/perfil" className="cu-op" onClick={cerrar}>
 					Mi perfil y contraseña
 				</Link>
-				{esAdmin(u.rol) ? (
+				{GESTION.some((f) => u.permisos.includes(f)) ? (
 					<Link to="/usuarios" className="cu-op" onClick={cerrar}>
-						Usuarios
+						Usuarios y roles
 					</Link>
 				) : null}
 				<button

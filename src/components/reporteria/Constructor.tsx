@@ -26,7 +26,12 @@ import {
 	sonPorDefecto,
 	WIDE,
 } from "#/lib/balas";
-import { type Reporte as ClaveReporte, REPORTES } from "#/lib/cuenta";
+import { Permiso } from "#/lib/constants";
+import {
+	type Reporte as ClaveReporte,
+	PERMISO_REPORTE,
+	REPORTES,
+} from "#/lib/cuenta";
 import type { Detalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
@@ -393,7 +398,7 @@ export function Constructor({
 	const tabla = useRef<HTMLDivElement>(null);
 	const [rapido, setRapido] = useState({ msg: "", key: "" });
 
-	const abre = (r: ClaveReporte) => puede(`constructor:${r}`);
+	const abre = (r: ClaveReporte) => puede(PERMISO_REPORTE[r]);
 
 	const partes = filtroTexto(filtros);
 	const conteo = verCols.length
@@ -489,7 +494,7 @@ export function Constructor({
 						}
 					/>
 					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
-					{reporte.tipo === "predef" && puede("constructor:columnas") ? (
+					{reporte.tipo === "predef" && puede(Permiso.REPORTES_COLUMNAS) ? (
 						<Columnas
 							conteo={conteo}
 							visibles={visibles}
@@ -664,7 +669,7 @@ function Rail({
 	const [creando, setCreando] = useState(false);
 	const permitidas = useColumnas();
 	const puede = usePuede();
-	const guarda = puede("constructor:crear");
+	const guarda = puede(Permiso.REPORTES_CREAR);
 	const rail = useRef<HTMLElement>(null);
 	const boton = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -791,7 +796,7 @@ function Rail({
 					onKeyDown={teclas}
 				>
 					<p className="rb-mg">Predeterminados</p>
-					{REPORTES.filter((r) => puede(`constructor:${r}`)).map((key) =>
+					{REPORTES.filter((r) => puede(PERMISO_REPORTE[r])).map((key) =>
 						opcion(
 							key,
 							PREDEF[key].t,
@@ -976,7 +981,7 @@ function Cabecera({
 		: true;
 	const ocultas = g ? tieneOcultas(g, permitidas) : false;
 	// Sin el panel de filtros, la descripción no invita a usarlo.
-	const d = usePuede()("constructor:filtros")
+	const d = usePuede()(Permiso.REPORTES_FILTROS)
 		? reporte.d
 		: reporte.d.replace(/; puedes [^;]*\.$/, ".");
 	// Descripción oculta y nada más que mostrar: sin la caja, que dejaría un

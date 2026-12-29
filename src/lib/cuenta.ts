@@ -6,7 +6,6 @@ import {
 	COLS_CON_PERMISO,
 	type Col,
 	esPredeterminado,
-	FECHAS_COLS,
 	type Filtros,
 	type FiltrosTareas,
 	filtrosPredeterminados,
@@ -14,28 +13,23 @@ import {
 	sinColsOcultas,
 	tareasPorDefecto,
 } from "./balas";
+import { Permiso } from "./constants";
 
-// root: la cuenta maestra (usuario "admin"), una sola, creada por script.
-// Gestiona a todos y nadie más puede editarla. admin: ve todo, carga el Excel y
-// gestiona lectores y administradores. lector: solo lee.
-export const ROLES = ["root", "admin", "lector"] as const;
-export type Rol = (typeof ROLES)[number];
-// Los que se pueden asignar desde la pantalla Usuarios.
-export const ROLES_ASIGNABLES = ["admin", "lector"] as const;
+// Roles base, que no se renombran ni se eliminan. root: la cuenta maestra (usuario
+// "admin"), una sola, creada por script; nadie más puede editarla. admin: puede
+// todo. lector: lo que se marque en la pantalla Usuarios, como los roles que se
+// crean ahí (tabla `roles`, con un uuid por id).
+export const ROLES_BASE = ["root", "admin", "lector"] as const;
+export const esRolBase = (rol: string) =>
+	(ROLES_BASE as readonly string[]).includes(rol);
 
 // root también puede todo lo de admin.
-export const esAdmin = (rol: Rol) => rol === "admin" || rol === "root";
+export const esAdmin = (rol: string) => rol === "admin" || rol === "root";
 export const ESTADOS_USUARIO = ["activo", "bloqueado"] as const;
 export type EstadoUsuario = (typeof ESTADOS_USUARIO)[number];
 
-export const NOMBRE_ROL: Record<Rol, string> = {
-	root: "Cuenta maestra",
-	admin: "Administrador",
-	lector: "Lector",
-};
-
 // Las pestañas de la reportería, en el orden del encabezado. Son también los
-// permisos "Pestañas que ve" de la pantalla Usuarios. Los nombres los cambió el
+// permisos "Ver la pestaña" de la pantalla Usuarios. Los nombres los cambió el
 // dueño el 2026-12-24 (en el original: Detalle de solicitudes, Resumen
 // ejecutivo, Constructor de Reportes y Tareas Solicitudes); los id y las rutas
 // no cambian, porque los usan permisos_rol y los enlaces guardados.
@@ -50,57 +44,80 @@ export type Pestana = (typeof PESTANAS)[number]["id"];
 export const IDS_PESTANA = PESTANAS.map((p) => p.id) as [Pestana, ...Pestana[]];
 
 // --- Permisos -------------------------------------------------------------------
-// El catálogo: cada pestaña con sus funciones, y los datos de las solicitudes.
-// Se guardan por su id (en permisos_rol y permisos_usuario): "detalle" es ver la
-// pestaña, "detalle:excel" una función suya, "datos:ficha" un dato y
-// "fecha:<columna>" una fecha. Sin fila guardada, el permiso se tiene, así que
-// uno nuevo no le quita nada a nadie.
+// Cuáles hay está en `Permiso` (src/lib/constants.ts); aquí, sus nombres, sus
+// grupos en la pantalla y las reglas. Sin fila guardada en permisos_rol ni en
+// permisos_usuario, el permiso se tiene, así que uno nuevo no le quita nada a
+// nadie; los de administración, al revés: sin fila no se tienen.
 
-const FUNCIONES = {
-	detalle: [
-		["buscador", "Buscador"],
-		["periodo", "Periodo"],
-		["estados", "Estados en flechas"],
-		["filtros", "Barra de filtros"],
-		["columnas", "Columnas visibles"],
-		["excel", "Descargar Excel"],
-	],
-	resumen: [
-		["filtros", "Barra de filtros"],
-		["excel", "Descargar Excel"],
-	],
-	constructor: [
-		["produccion", "Reportes Producción"],
-		["iniciativas", "Reporte iniciativas"],
-		["pendientes", "Reporte tareas pendientes"],
-		["priorizados", "Requerimientos priorizados"],
-		["crear", "Crear y guardar reportes"],
-		["filtros", "Barra de filtros"],
-		["columnas", "Columnas visibles"],
-		["excel", "Descargar Excel"],
-	],
-	tareas: [
-		["buscador", "Buscador y vistas"],
-		["filtros", "Barra de filtros"],
-		["excel", "Descargar Excel"],
-	],
-	glosario: [["buscador", "Buscador"]],
-} as const satisfies Record<Pestana, readonly (readonly [string, string])[]>;
+export const IDS_PERMISO = Object.values(Permiso);
 
-const DATOS = [
-	["datos:ficha", "Ficha de la solicitud"],
-	["datos:tareas", "Tareas de cada solicitud"],
-] as const;
+type FechaCol = Extract<Col, `fecha_${string}`>;
+const permisoFecha = (c: FechaCol): Permiso => `fecha:${c}`;
+// El permiso de una columna que lo pide (COLS_CON_PERMISO).
+const permisoColumna = (c: Col): Permiso =>
+	c === "tareas" ? Permiso.DATOS_TAREAS : permisoFecha(c as FechaCol);
 
-export type Funcion =
-	| {
-			[P in Pestana]: `${P}:${(typeof FUNCIONES)[P][number][0]}`;
-	  }[Pestana]
-	| (typeof DATOS)[number][0];
+// Los de las fechas se llaman como su columna. Si falta alguno, no compila.
+const NOMBRE_PERMISO: Record<Exclude<Permiso, `fecha:${string}`>, string> = {
+	[Permiso.SOLICITUDES_VER]: "Ver la pestaña",
+	[Permiso.SOLICITUDES_BUSCADOR]: "Buscador",
+	[Permiso.SOLICITUDES_PERIODO]: "Periodo",
+	[Permiso.SOLICITUDES_ESTADOS]: "Estados en flechas",
+	[Permiso.SOLICITUDES_FILTROS]: "Barra de filtros",
+	[Permiso.SOLICITUDES_COLUMNAS]: "Columnas visibles",
+	[Permiso.SOLICITUDES_EXCEL]: "Descargar Excel",
+	[Permiso.RESUMEN_VER]: "Ver la pestaña",
+	[Permiso.RESUMEN_FILTROS]: "Barra de filtros",
+	[Permiso.RESUMEN_EXCEL]: "Descargar Excel",
+	[Permiso.REPORTES_VER]: "Ver la pestaña",
+	[Permiso.REPORTES_PRODUCCION]: "Reportes Producción",
+	[Permiso.REPORTES_INICIATIVAS]: "Reporte iniciativas",
+	[Permiso.REPORTES_PENDIENTES]: "Reporte tareas pendientes",
+	[Permiso.REPORTES_PRIORIZADOS]: "Requerimientos priorizados",
+	[Permiso.REPORTES_CREAR]: "Crear y guardar reportes",
+	[Permiso.REPORTES_FILTROS]: "Barra de filtros",
+	[Permiso.REPORTES_COLUMNAS]: "Columnas visibles",
+	[Permiso.REPORTES_EXCEL]: "Descargar Excel",
+	[Permiso.TAREAS_VER]: "Ver la pestaña",
+	[Permiso.TAREAS_BUSCADOR]: "Buscador y vistas",
+	[Permiso.TAREAS_FILTROS]: "Barra de filtros",
+	[Permiso.TAREAS_EXCEL]: "Descargar Excel",
+	[Permiso.GLOSARIO_VER]: "Ver la pestaña",
+	[Permiso.GLOSARIO_BUSCADOR]: "Buscador",
+	[Permiso.DATOS_FICHA]: "Ficha de la solicitud",
+	[Permiso.DATOS_TAREAS]: "Tareas de cada solicitud",
+	[Permiso.ARCHIVO_CARGAR]: "Cargar Archivo",
+	[Permiso.USUARIOS_EDITAR]: "Crear y editar usuarios",
+	[Permiso.CONTRASENAS_RESETEAR]: "Resetear contraseñas",
+	[Permiso.ROLES_EDITAR]: "Roles y permisos",
+};
+const nombrePermiso = (p: Permiso): string =>
+	p in NOMBRE_PERMISO
+		? NOMBRE_PERMISO[p as keyof typeof NOMBRE_PERMISO]
+		: lbl(p.slice("fecha:".length));
 
-export const permisoFecha = (c: string) => `fecha:${c}`;
+// Con cualquiera de estos se abre la pantalla Usuarios.
+export const GESTION: readonly Permiso[] = [
+	Permiso.USUARIOS_EDITAR,
+	Permiso.CONTRASENAS_RESETEAR,
+	Permiso.ROLES_EDITAR,
+];
 
-// Los predeterminados de Reportes, en el orden del menú.
+// Los que tienen varias pestañas, por pestaña.
+export const PERMISO_FILTROS = {
+	detalle: Permiso.SOLICITUDES_FILTROS,
+	resumen: Permiso.RESUMEN_FILTROS,
+	constructor: Permiso.REPORTES_FILTROS,
+	tareas: Permiso.TAREAS_FILTROS,
+} as const;
+export const PERMISO_EXCEL = {
+	detalle: Permiso.SOLICITUDES_EXCEL,
+	resumen: Permiso.RESUMEN_EXCEL,
+	constructor: Permiso.REPORTES_EXCEL,
+	tareas: Permiso.TAREAS_EXCEL,
+} as const;
+
+// Los predeterminados de Reportes, en el orden del menú, y su permiso.
 export const REPORTES = [
 	"produccion",
 	"iniciativas",
@@ -108,117 +125,126 @@ export const REPORTES = [
 	"priorizados",
 ] as const;
 export type Reporte = (typeof REPORTES)[number];
+export const PERMISO_REPORTE: Record<Reporte, Permiso> = {
+	produccion: Permiso.REPORTES_PRODUCCION,
+	iniciativas: Permiso.REPORTES_INICIATIVAS,
+	pendientes: Permiso.REPORTES_PENDIENTES,
+	priorizados: Permiso.REPORTES_PRIORIZADOS,
+};
 
 export type GrupoPermisos = {
-	id: Pestana | "datos";
+	id: Pestana | "datos" | "admin";
 	t: string;
-	permisos: { id: string; t: string }[];
+	permisos: { id: Permiso; t: string }[];
 };
+const grupo = (
+	id: GrupoPermisos["id"],
+	t: string,
+	es: (p: Permiso) => boolean,
+): GrupoPermisos => ({
+	id,
+	t,
+	permisos: IDS_PERMISO.filter(es).map((p) => ({ id: p, t: nombrePermiso(p) })),
+});
+const esAdministracion = (p: Permiso) => p.startsWith("admin:");
 export const GRUPOS_PERMISO: GrupoPermisos[] = [
-	...PESTANAS.map((p) => ({
-		id: p.id,
-		t: p.t,
-		permisos: [
-			{ id: p.id as string, t: "Ver la pestaña" },
-			...FUNCIONES[p.id].map(([k, t]) => ({ id: `${p.id}:${k}`, t })),
-		],
-	})),
-	{
-		id: "datos",
-		t: "Datos de las solicitudes",
-		permisos: [
-			...DATOS.map(([id, t]) => ({ id, t })),
-			...FECHAS_COLS.map((c) => ({ id: permisoFecha(c), t: lbl(c) })),
-		],
-	},
+	...PESTANAS.map(({ id, t }) =>
+		grupo(id, t, (p) => p === id || p.startsWith(`${id}:`)),
+	),
+	grupo(
+		"datos",
+		"Datos de las solicitudes",
+		(p) => p.startsWith("datos:") || p.startsWith("fecha:"),
+	),
+	grupo("admin", "Administración", esAdministracion),
 ];
-export const IDS_PERMISO = GRUPOS_PERMISO.flatMap((g) =>
-	g.permisos.map((p) => p.id),
-) as [string, ...string[]];
 
-type Tiene = (permiso: string) => boolean;
+type Tiene = (permiso: Permiso) => boolean;
 
-// Si lo tiene: según su copia (`propios`) si está personalizado, y si no según su
-// rol (`ocultas`: los guardados como no permitidos).
+// Si lo tiene: según su copia (`propios`) si está personalizado, y si no según lo
+// guardado para su rol (`delRol`).
 export function tienePermiso(
-	ocultas: readonly string[],
-	propios: PermisosPropios = [],
+	delRol: PermisosGuardados,
+	propios: PermisosGuardados = [],
 ): Tiene {
-	const suyos = mapaPropios(propios);
-	const fuera = new Set(ocultas);
-	return (permiso) => suyos.get(permiso) ?? !fuera.has(permiso);
+	const suyos = new Map(propios.map((p) => [p.permiso, p.permitido]));
+	const rol = new Map(delRol.map((p) => [p.permiso, p.permitido]));
+	return (permiso) =>
+		suyos.get(permiso) ?? rol.get(permiso) ?? !esAdministracion(permiso);
 }
 
 // Por qué un permiso marcado no hace nada (depende de otro que no tiene), o
 // null si rige.
-export function sinEfecto(id: string, tiene: Tiene): string | null {
+export function sinEfecto(id: Permiso, tiene: Tiene): string | null {
 	const pestana = PESTANAS.find((p) => id.startsWith(`${p.id}:`));
 	if (pestana && !tiene(pestana.id)) return `No ve la pestaña ${pestana.t}.`;
-	if (id === "constructor:pendientes" && !tiene("datos:tareas"))
+	if (id === Permiso.REPORTES_PENDIENTES && !tiene(Permiso.DATOS_TAREAS))
 		return "Necesita Tareas de cada solicitud.";
 	if (
-		id === "constructor" &&
-		!REPORTES.some((r) => {
-			const f = `constructor:${r}`;
-			return tiene(f) && (r !== "pendientes" || tiene("datos:tareas"));
-		})
+		id === Permiso.REPORTES_VER &&
+		!REPORTES.some(
+			(r) =>
+				tiene(PERMISO_REPORTE[r]) &&
+				(r !== "pendientes" || tiene(Permiso.DATOS_TAREAS)),
+		)
 	)
 		return "Necesita al menos un reporte marcado.";
 	return null;
 }
 
 // Los permisos que rigen: los que tiene y no dependen de otro que le falta.
-export function permisosVigentes(tiene: Tiene): string[] {
-	const rige = (id: string) => tiene(id) && !sinEfecto(id, tiene);
-	const reportes = rige("constructor");
+export function permisosVigentes(tiene: Tiene): Permiso[] {
+	const rige = (id: Permiso) => tiene(id) && !sinEfecto(id, tiene);
+	const reportes = rige(Permiso.REPORTES_VER);
 	return IDS_PERMISO.filter(
-		(id) => rige(id) && (reportes || !id.startsWith("constructor")),
+		(id) => rige(id) && (reportes || !id.startsWith(Permiso.REPORTES_VER)),
 	);
 }
 
 export type Permisos = {
-	// Pestañas que puede abrir.
+	// Los que rigen para esa persona.
+	permisos: Permiso[];
+	// Lo mismo, por pestañas que puede abrir y por columnas con permiso (fechas y
+	// Tareas) que ve.
 	pestanas: Pestana[];
-	// De las columnas con permiso (fechas y Tareas), las que ve.
 	columnas: Col[];
-	// Lo que puede usar dentro de las pestañas.
-	funciones: Funcion[];
 };
 
-// Lo que ve cada uno: el administrador (y la cuenta maestra) siempre todo; el
-// lector, lo que marque un administrador para su rol o para él.
+// Lo que ve cada uno: el administrador (y la cuenta maestra) siempre todo; los
+// demás, lo que se marque para su rol o para esa persona.
 export function permisosDe(
-	rol: Rol,
-	ocultas: readonly string[] = [],
-	propios: PermisosPropios = [],
+	rol: string,
+	delRol: PermisosGuardados = [],
+	propios: PermisosGuardados = [],
 ): Permisos {
-	const ids = new Set(
-		permisosVigentes(
-			esAdmin(rol) ? () => true : tienePermiso(ocultas, propios),
-		),
+	const permisos = permisosVigentes(
+		esAdmin(rol) ? () => true : tienePermiso(delRol, propios),
 	);
 	return {
-		pestanas: IDS_PESTANA.filter((p) => ids.has(p)),
+		permisos,
+		pestanas: IDS_PESTANA.filter((p) => permisos.includes(p)),
 		columnas: COLS_CON_PERMISO.filter((c) =>
-			ids.has(c === "tareas" ? "datos:tareas" : permisoFecha(c)),
-		),
-		funciones: [...ids].filter(
-			(id): id is Funcion => id.includes(":") && !id.startsWith("fecha:"),
+			permisos.includes(permisoColumna(c)),
 		),
 	};
 }
 
-// Los permisos personalizados de un usuario: una copia completa del catálogo que
-// su rol ya no cambia. Vacía = sigue a su rol (es el "permissions_default" que
-// pidió el dueño, 2026-12-29, sin una columna aparte que pueda contradecirla).
-// Un permiso agregado al catálogo después de la copia sigue al rol.
+// Si `yo` tiene todo lo que tiene `otro`. Quien gestiona no puede dar un permiso
+// que no tiene ni tocar a alguien (o un rol) que puede más: si no, con "Crear y
+// editar usuarios" bastaría para hacerse administrador.
+export const cubre = (yo: Permisos, otro: Permisos) =>
+	otro.permisos.every((p) => yo.permisos.includes(p));
+
+// Permisos guardados de un rol o de un usuario personalizado. Los del usuario son
+// una copia completa del catálogo que su rol ya no cambia; vacía = sigue a su rol
+// (es el "permissions_default" que pidió el dueño, 2026-12-29, sin una columna
+// aparte que pueda contradecirla). Un permiso agregado al catálogo después de la
+// copia sigue al rol.
 // Lista y Map, nunca un objeto por clave: hay un permiso que se llama
 // "constructor" (Reportes) y {}["constructor"] existe siempre.
-export type PermisosPropios = { permiso: string; permitido: boolean }[];
-export const mapaPropios = (propios: PermisosPropios) =>
-	new Map(propios.map((p) => [p.permiso, p.permitido]));
+export type PermisosGuardados = { permiso: string; permitido: boolean }[];
 
-export const MIN_PESTANAS = "El lector tiene que ver al menos una pestaña.";
+export const MIN_PESTANAS = "Tiene que ver al menos una pestaña.";
 
 // --- Lo que se aplica de la URL según los permisos ---------------------------------
 // Un filtro que la persona no puede ver ni quitar no se aplica, venga de otra
@@ -234,18 +260,18 @@ export function filtrosPermitidos<F extends FiltrosUrl>(
 	// El reporte abierto, en Reportes.
 	rep?: string,
 ): F {
-	const puede = (f: Funcion) => u.funciones.includes(f);
+	const puede = (p: Permiso) => u.permisos.includes(p);
 	const f = { ...pedido };
 	if (desde === "detalle") {
-		if (!puede("detalle:buscador")) f.q = "";
-		if (!puede("detalle:periodo")) f.per = undefined;
+		if (!puede(Permiso.SOLICITUDES_BUSCADOR)) f.q = "";
+		if (!puede(Permiso.SOLICITUDES_PERIODO)) f.per = undefined;
 		// Las flechas y el panel comparten el filtro Estado.
-		if (!puede("detalle:filtros"))
+		if (!puede(Permiso.SOLICITUDES_FILTROS))
 			f.colf =
-				puede("detalle:estados") && f.colf.estado
+				puede(Permiso.SOLICITUDES_ESTADOS) && f.colf.estado
 					? { estado: f.colf.estado }
 					: {};
-	} else if (!puede(`${desde}:filtros`)) {
+	} else if (!puede(PERMISO_FILTROS[desde])) {
 		// Aquí la búsqueda está dentro del panel. Un predeterminado se ve con sus
 		// propios filtros; uno guardado, con los que tiene.
 		if (desde === "resumen") {
@@ -267,8 +293,8 @@ export function filtrosTareasPermitidos(
 	const { tv, tq, tord: _orden, ...panel } = tareasPorDefecto;
 	return {
 		...f,
-		...(u.funciones.includes("tareas:buscador") ? {} : { tv, tq }),
-		...(u.funciones.includes("tareas:filtros") ? {} : panel),
+		...(u.permisos.includes(Permiso.TAREAS_BUSCADOR) ? {} : { tv, tq }),
+		...(u.permisos.includes(Permiso.TAREAS_FILTROS) ? {} : panel),
 	};
 }
 
@@ -278,38 +304,49 @@ export function otroReporte(
 	rep: string | undefined,
 	u: Permisos,
 ): Reporte | null {
-	const puede = (r: Reporte | "crear") =>
-		u.funciones.includes(`constructor:${r}`);
+	const puede = (r: Reporte) => u.permisos.includes(PERMISO_REPORTE[r]);
 	const pedido = REPORTES.find((r) => r === rep) ?? "produccion";
-	if (esPredeterminado(rep) ? puede(pedido) : puede("crear")) return null;
+	const abre = esPredeterminado(rep)
+		? puede(pedido)
+		: u.permisos.includes(Permiso.REPORTES_CREAR);
+	if (abre) return null;
 	return REPORTES.find(puede) ?? null;
 }
 
-// Cambios de "Permisos por rol": solo los permisos que se tocaron (una casilla,
-// o las fechas con Todas · Ninguna), para no pisar lo que otro administrador
-// cambió mientras tanto.
+const rolId = z.string().min(1, "Elige un rol.").max(60);
+
+// Cambios de los permisos de un rol: solo los que se tocaron, para no pisar lo
+// que otra persona cambió mientras tanto.
 export const cambiosPermisosSchema = z.object({
+	rol: rolId,
 	cambios: z
-		.array(z.object({ permiso: z.enum(IDS_PERMISO), permitido: z.boolean() }))
+		.array(z.object({ permiso: z.enum(Permiso), permitido: z.boolean() }))
 		.min(1)
 		.max(IDS_PERMISO.length),
 });
-export type CambioPermiso = z.infer<
-	typeof cambiosPermisosSchema
->["cambios"][number];
+
+const nombreRol = z
+	.string()
+	.trim()
+	.min(1, "Escribe el nombre del rol.")
+	.max(40, "El nombre es demasiado largo.");
+// Un rol nuevo empieza con una copia de los permisos de otro (`desde`).
+export const rolNuevoSchema = z.object({ nombre: nombreRol, desde: rolId });
+export const rolNombreSchema = z.object({ id: rolId, nombre: nombreRol });
+export const rolIdSchema = z.object({ id: rolId });
 
 // Permisos de un usuario: `null` para seguir a su rol, o la copia completa (los
 // que tiene; los demás del catálogo quedan en no).
 export const permisosUsuarioSchema = z.object({
 	id: z.uuid(),
-	permitidos: z.array(z.enum(IDS_PERMISO)).max(IDS_PERMISO.length).nullable(),
+	permitidos: z.array(z.enum(Permiso)).max(IDS_PERMISO.length).nullable(),
 });
 
-// La copia de permisos de un usuario personalizado: todo el catálogo, con sí o no.
+// Una copia completa de permisos: todo el catálogo, con sí o no.
 export const copiaPermisos = (
-	permitidos: Iterable<string>,
-): PermisosPropios => {
-	const si = new Set(permitidos);
+	permitidos: Iterable<Permiso>,
+): PermisosGuardados => {
+	const si = new Set<Permiso>(permitidos);
 	return IDS_PERMISO.map((permiso) => ({
 		permiso,
 		permitido: si.has(permiso),
@@ -322,7 +359,8 @@ export type Usuario = {
 	apellido: string;
 	usuario: string | null;
 	email: string | null;
-	rol: Rol;
+	rol: string;
+	rolNombre: string;
 } & Permisos;
 
 // La primera pestaña que puede abrir (adonde va si entra a una que no).
@@ -330,7 +368,7 @@ export const inicioDe = (pestanas: readonly Pestana[]) =>
 	PESTANAS.find((p) => pestanas.includes(p.id))?.to ?? "/perfil";
 
 export const SIN_PERMISO =
-	"Tu usuario es de lectura: esto lo puede hacer un administrador.";
+	"Tu usuario no tiene permiso para esto. Pídeselo a un administrador.";
 export const SIN_FUNCION = "Tu usuario no tiene permiso para esto.";
 
 export const emailSchema = z
@@ -411,5 +449,5 @@ export const usuarioSchema = z.object({
 		.nullable()
 		.transform((v) => v?.trim() || null)
 		.pipe(emailSchema.nullable()),
-	rol: z.enum(ROLES_ASIGNABLES),
+	rol: rolId,
 });

@@ -1,510 +1,562 @@
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+// Usuarios, roles y permisos: los roles a la izquierda; a la derecha, las
+// personas del rol abierto y sus permisos. Diseño de la imagen que dio el dueño
+// (2026-12-29). El rol abierto va en la URL (`rol`).
+
 import {
-	Campo,
-	Dialogo,
-	erroresPorCampo,
+	createFileRoute,
+	Link,
+	redirect,
+	useRouter,
+} from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import {
 	MarcoCuenta,
-	mensajeError,
 	nombreDe,
+	usePuede,
+	useUsuario,
 } from "#/components/reporteria/Cuenta";
 import {
-	Permisos,
-	PermisosUsuario,
-	Propios,
-} from "#/components/reporteria/Permisos";
-import { isoDMY } from "#/lib/balas";
+	Clave,
+	Confirmar,
+	FormRol,
+	FormUsuario,
+} from "#/components/reporteria/DialogosUsuarios";
 import {
-	NOMBRE_ROL,
-	ROLES_ASIGNABLES,
+	cuantosPermisos,
+	PermisosRol,
+	PermisosUsuario,
+} from "#/components/reporteria/Permisos";
+import { Permiso } from "#/lib/constants";
+import {
+	cubre,
+	esAdmin,
+	esRolBase,
+	IDS_PERMISO,
+	permisosDe,
 	SIN_PERMISO,
-	sugerirUsuario,
-	usuarioSchema,
 } from "#/lib/cuenta";
 import {
 	actualizarUsuario,
-	crearUsuario,
+	eliminarRol,
+	type FilaRol,
 	type FilaUsuario,
-	listarUsuarios,
-	obtenerPermisos,
+	obtenerGestion,
 	resetearContrasena,
 } from "#/server/usuarios";
 
 export const Route = createFileRoute("/_sesion/usuarios")({
+	validateSearch: z.object({
+		rol: z.string().default("lector").catch("lector"),
+	}),
 	loader: async () => {
 		try {
-			const [lista, permisos] = await Promise.all([
-				listarUsuarios(),
-				obtenerPermisos(),
-			]);
-			return { ...lista, permisos };
+			return await obtenerGestion();
 		} catch (e) {
-			// Un lector que llega aquí por la URL vuelve al Detalle.
+			// Quien llega aquí por la URL sin gestionar usuarios vuelve al inicio.
 			if (e instanceof Error && e.message === SIN_PERMISO)
 				throw redirect({ to: "/" });
 			throw e;
 		}
 	},
 	head: () => ({
-		meta: [{ title: "Usuarios | Sistematización y Herramientas" }],
+		meta: [
+			{ title: "Usuarios, roles y permisos | Sistematización y Herramientas" },
+		],
 	}),
 	component: Usuarios,
 });
 
 type Abierto =
 	| { tipo: "crear" }
-	| { tipo: "editar"; u: FilaUsuario }
-	| { tipo: "resetear"; u: FilaUsuario }
-	| { tipo: "permisos"; u: FilaUsuario }
-	| { tipo: "clave"; nombre: string; contrasena: string; nuevo: boolean };
+	| { tipo: "editar" | "permisos" | "resetear" | "bloquear"; u: FilaUsuario }
+	| { tipo: "mover"; u: FilaUsuario; a: FilaRol }
+	| { tipo: "clave"; nombre: string; contrasena: string; nuevo: boolean }
+	| { tipo: "rol-nuevo" | "rol-nombre" | "rol-eliminar" };
+
+const personas = (n: number) => (n === 1 ? "1 persona" : `${n} personas`);
+const cuenta = (u: FilaUsuario) => u.usuario ?? u.email ?? "";
+// Sin tildes ni mayúsculas, para buscar.
+const llano = (t: string) =>
+	t
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase();
+
+// Con más personas que estas, la lista se pliega: los permisos van debajo.
+const A_LA_VISTA = 6;
 
 function Usuarios() {
-	const { yo, usuarios, permisos } = Route.useLoaderData();
+	const { usuarios, roles } = Route.useLoaderData();
+	const { rol: rolId } = Route.useSearch();
+	const navegar = Route.useNavigate();
+	const router = useRouter();
+	const yo = useUsuario();
+	const puede = usePuede();
+	const actualizar = useServerFn(actualizarUsuario);
+	const resetear = useServerFn(resetearContrasena);
+	const eliminar = useServerFn(eliminarRol);
 	const [abierto, setAbierto] = useState<Abierto | null>(null);
-	// Los del rol, compartidos: los propios de un usuario se comparan con ellos.
-	const [lector, setLector] = useState(permisos.lector);
-	const activos = usuarios.filter((u) => u.estado === "activo").length;
+	const [q, setQ] = useState("");
+	// La persona elegida en el buscador, resaltada en su rol.
+	const [elegida, setElegida] = useState("");
+	const [todas, setTodas] = useState(false);
+
+	const rol =
+		roles.find((r) => r.id === rolId) ?? roles.find((r) => r.id === "lector");
+	if (!rol) return null;
+	const cerrar = () => setAbierto(null);
+	const abrirRol = (id: string) => {
+		setTodas(false);
+		return navegar({ search: { rol: id }, replace: true });
+	};
+	const releer = () => router.invalidate({ sync: true });
+
+	// Lo que quien mira puede tocar: nada que pueda más que él. El servidor lo
+	// vuelve a comprobar.
+	const alcanza = (r: FilaRol) =>
+		r.id !== "root" && cubre(yo, permisosDe(r.id, r.permisos));
+	const gestiona = (u: FilaUsuario) => {
+		if (u.id === yo.id) return true;
+		if (u.rol === "root") return false;
+		const suRol = roles.find((r) => r.id === u.rol);
+		return cubre(yo, permisosDe(u.rol, suRol?.permisos, u.propios));
+	};
+	const asignables = roles.filter(alcanza);
+	const editaRoles = puede(Permiso.ROLES_EDITAR);
+	const editaUsuarios = puede(Permiso.USUARIOS_EDITAR);
+
+	const delRol = usuarios.filter((u) => u.rol === rol.id);
+	const propias = delRol.filter((u) => u.propios.length).length;
+	const editable =
+		editaRoles && !esAdmin(rol.id) && rol.id !== yo.rol && alcanza(rol);
+	const agregables =
+		editaUsuarios && alcanza(rol)
+			? usuarios.filter(
+					(u) => u.rol !== rol.id && u.id !== yo.id && gestiona(u),
+				)
+			: [];
+	const visibles =
+		todas || delRol.length <= A_LA_VISTA
+			? delRol
+			: delRol.filter((u, i) => i < A_LA_VISTA || u.id === elegida);
+
+	const buscado = llano(q.trim());
+	const hallados = buscado
+		? usuarios.filter((u) =>
+				llano(`${nombreDe(u)} ${u.usuario ?? ""} ${u.email ?? ""}`).includes(
+					buscado,
+				),
+			)
+		: [];
+
+	const nota =
+		rol.id === "root"
+			? "Puede todo y solo se modifica entrando con ella."
+			: rol.id === "admin"
+				? "Tiene siempre todos los permisos."
+				: rol.id === yo.rol
+					? "Es tu rol: sus permisos los cambia otra persona."
+					: !editaRoles
+						? "Puedes ver sus permisos, pero no cambiarlos."
+						: !alcanza(rol)
+							? "Tiene permisos que tú no tienes, así que no puedes cambiarlo."
+							: propias
+								? `Lo que marques rige para todo el rol, menos para ${personas(propias)} con permisos personalizados.`
+								: delRol.length
+									? "Todas las personas del rol tienen exactamente estos permisos."
+									: "Nadie tiene este rol todavía. Marca lo que podrá ver y usar.";
 
 	return (
 		<MarcoCuenta subtitulo="Gestión de usuarios.">
-			<section className="cu-usuarios" aria-labelledby="usuarios-t">
-				<div className="cu-cab">
-					<div>
-						<h2 className="rp-h2" id="usuarios-t">
-							Usuarios
-						</h2>
-						<p className="rp-sub">
-							Quién puede entrar al dashboard, con su usuario o su correo.{" "}
-							<b>Administrador</b>: ve todo, carga el Excel y gestiona usuarios.{" "}
-							<b>Lector</b>: ve y usa lo que marques en Permisos por rol; con{" "}
-							<b>Permisos</b> puedes personalizar los de una persona. La{" "}
-							<b>cuenta maestra</b> (usuario admin) puede todo y solo se
-							modifica entrando con ella.
-						</p>
+			<div className="ur-cab">
+				<h2 className="rp-h2">Usuarios, roles y permisos</h2>
+				<p className="rp-sub">
+					Cada persona tiene un rol y sus permisos. Si alguien necesita algo
+					distinto, personaliza solo los suyos.
+				</p>
+			</div>
+			<div className="ur">
+				<aside className="rp-card ur-lado" aria-label="Roles y búsqueda">
+					<div className="cu-campo">
+						<label htmlFor="ur-q">Buscar por usuario o correo</label>
+						<input
+							id="ur-q"
+							type="search"
+							value={q}
+							onChange={(e) => setQ(e.target.value)}
+							autoComplete="off"
+							placeholder="ana.paredes o ana.paredes@…"
+						/>
 					</div>
-					<button
-						type="button"
-						className="rp-pill cu-prim"
-						onClick={() => setAbierto({ tipo: "crear" })}
-					>
-						+ Nuevo usuario
-					</button>
-				</div>
-				<div className="rp-tablewrap">
-					<table className="rp-table">
-						<caption className="sr-only">
-							{usuarios.length} usuarios, {activos} activos
-						</caption>
-						<thead>
-							<tr>
-								<th scope="col">Nombre</th>
-								<th scope="col">Usuario</th>
-								<th scope="col">Correo</th>
-								<th scope="col">Rol</th>
-								<th scope="col">Estado</th>
-								<th scope="col">Sesiones abiertas</th>
-								<th scope="col">Creado</th>
-								<th scope="col">
-									<span className="sr-only">Acciones</span>
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{usuarios.map((u) => (
-								<tr key={u.id}>
-									<td>
-										{nombreDe(u)}
-										{u.id === yo ? <span className="cu-tu"> (tú)</span> : null}
-									</td>
-									<td>
-										{u.usuario ?? <span className="cu-tu">Sin usuario</span>}
-									</td>
-									<td>{u.email ?? <span className="cu-tu">—</span>}</td>
-									<td>
-										{NOMBRE_ROL[u.rol]}
-										<Propios u={u} />
-									</td>
-									<td>
-										<span className={`cu-estado ${u.estado}`}>
-											{u.estado === "activo" ? "Activo" : "Bloqueado"}
-										</span>
-									</td>
-									<td>{u.sesiones}</td>
-									<td>{isoDMY(u.creadoEn.slice(0, 10))}</td>
-									<td className="cu-acc">
-										{/* A la cuenta maestra solo la edita ella misma. */}
-										{u.rol === "root" && u.id !== yo ? null : (
-											<span className="cu-acc-btns">
-												<button
-													type="button"
-													className="rp-link"
-													onClick={() => setAbierto({ tipo: "editar", u })}
-												>
-													Editar
-												</button>
-												{u.rol === "lector" ? (
-													<button
-														type="button"
-														className="rp-link"
-														onClick={() => setAbierto({ tipo: "permisos", u })}
-													>
-														Permisos
-													</button>
-												) : null}
-												{u.id !== yo ? (
-													<button
-														type="button"
-														className="rp-link"
-														onClick={() => setAbierto({ tipo: "resetear", u })}
-													>
-														Resetear contraseña
-													</button>
-												) : null}
-											</span>
-										)}
-									</td>
-								</tr>
+					{buscado ? (
+						<ul className="ur-roles" aria-label="Personas encontradas">
+							{hallados.map((u) => (
+								<li key={u.id}>
+									<button
+										type="button"
+										className="ur-rol"
+										onClick={() => {
+											setQ("");
+											setElegida(u.id);
+											abrirRol(u.rol);
+										}}
+									>
+										<b>{nombreDe(u)}</b>
+										<small>{cuenta(u)}</small>
+										<span>{roles.find((r) => r.id === u.rol)?.nombre}</span>
+									</button>
+								</li>
 							))}
-						</tbody>
-					</table>
-				</div>
-			</section>
-			<Permisos ocultas={lector} setOcultas={setLector} />
+							{hallados.length ? null : (
+								<li className="ur-nadie" aria-live="polite">
+									Nadie coincide con “{q.trim()}”.
+								</li>
+							)}
+						</ul>
+					) : (
+						<ul className="ur-roles" aria-label="Roles">
+							{roles.map((r) => (
+								<li key={r.id}>
+									<Link
+										from="/usuarios"
+										to="/usuarios"
+										search={{ rol: r.id }}
+										replace
+										resetScroll={false}
+										className="ur-rol"
+										aria-current={r.id === rol.id ? "true" : undefined}
+										onClick={() => {
+											setElegida("");
+											setTodas(false);
+										}}
+									>
+										<b>{r.nombre}</b>
+										<small>
+											{cuantosPermisos(r)} de {IDS_PERMISO.length} permisos
+										</small>
+										<span>
+											{personas(usuarios.filter((u) => u.rol === r.id).length)}
+										</span>
+									</Link>
+								</li>
+							))}
+						</ul>
+					)}
+					{editaRoles && asignables.length ? (
+						<button
+							type="button"
+							className="rp-pill cu-prim"
+							onClick={() => setAbierto({ tipo: "rol-nuevo" })}
+						>
+							+ Nuevo rol
+						</button>
+					) : null}
+					{editaUsuarios && asignables.length ? (
+						<button
+							type="button"
+							className="rp-pill ur-nuevo"
+							onClick={() => setAbierto({ tipo: "crear" })}
+						>
+							+ Nuevo usuario
+						</button>
+					) : null}
+				</aside>
+
+				<section className="rp-card ur-rol-abierto" aria-labelledby="ur-t">
+					<div className="ur-tit">
+						<h3 id="ur-t">
+							{rol.id === "root" ? rol.nombre : `Rol ${rol.nombre}`}
+						</h3>
+						{editable && !esRolBase(rol.id) ? (
+							<span className="ur-acc">
+								<button
+									type="button"
+									className="rp-link"
+									onClick={() => setAbierto({ tipo: "rol-nombre" })}
+								>
+									Cambiar nombre
+								</button>
+								<button
+									type="button"
+									className="rp-link"
+									onClick={() => setAbierto({ tipo: "rol-eliminar" })}
+								>
+									Eliminar rol
+								</button>
+							</span>
+						) : null}
+					</div>
+					<p className="rp-sub">{nota}</p>
+
+					<div className="ur-agregar">
+						<b>{personas(delRol.length)}</b>
+						{agregables.length ? (
+							<select
+								aria-label={`Agregar a alguien al rol ${rol.nombre}`}
+								value=""
+								onChange={(e) => {
+									const u = agregables.find((x) => x.id === e.target.value);
+									if (u) setAbierto({ tipo: "mover", u, a: rol });
+								}}
+							>
+								<option value="">+ Agregar por usuario o correo</option>
+								{agregables.map((u) => (
+									<option key={u.id} value={u.id}>
+										{`${cuenta(u)} (${nombreDe(u)}, ${roles.find((r) => r.id === u.rol)?.nombre})`}
+									</option>
+								))}
+							</select>
+						) : null}
+					</div>
+					<ul className="ur-personas" aria-label={`Personas: ${rol.nombre}`}>
+						{visibles.map((u) => (
+							<Persona
+								key={u.id}
+								u={u}
+								esYo={u.id === yo.id}
+								elegida={u.id === elegida}
+							>
+								{gestiona(u) ? (
+									<>
+										{editaRoles && !esAdmin(u.rol) && u.id !== yo.id ? (
+											<Accion
+												u={u}
+												t="Permisos"
+												onClick={() => setAbierto({ tipo: "permisos", u })}
+											/>
+										) : null}
+										{editaUsuarios ? (
+											<Accion
+												u={u}
+												t="Editar datos"
+												onClick={() => setAbierto({ tipo: "editar", u })}
+											/>
+										) : null}
+										{puede(Permiso.CONTRASENAS_RESETEAR) && u.id !== yo.id ? (
+											<Accion
+												u={u}
+												t="Resetear contraseña"
+												onClick={() => setAbierto({ tipo: "resetear", u })}
+											/>
+										) : null}
+										{editaUsuarios && u.id !== yo.id ? (
+											<Accion
+												u={u}
+												t={u.estado === "activo" ? "Bloquear" : "Desbloquear"}
+												onClick={() => setAbierto({ tipo: "bloquear", u })}
+											/>
+										) : null}
+									</>
+								) : null}
+							</Persona>
+						))}
+					</ul>
+					{delRol.length > A_LA_VISTA ? (
+						<button
+							type="button"
+							className="rp-link ur-mas"
+							aria-expanded={todas}
+							onClick={() => setTodas((t) => !t)}
+						>
+							{todas ? "Ver menos personas" : `Ver las ${delRol.length}`}
+						</button>
+					) : null}
+
+					<PermisosRol key={rol.id} rol={rol} editable={editable} />
+				</section>
+			</div>
+
 			{abierto?.tipo === "crear" || abierto?.tipo === "editar" ? (
 				<FormUsuario
 					u={abierto.tipo === "editar" ? abierto.u : null}
-					esYo={abierto.tipo === "editar" && abierto.u.id === yo}
-					onCerrar={() => setAbierto(null)}
+					esYo={abierto.tipo === "editar" && abierto.u.id === yo.id}
+					roles={asignables}
+					rolInicial={
+						(asignables.find((r) => r.id === rol.id) ?? asignables[0])?.id ?? ""
+					}
+					onCerrar={cerrar}
 					onCreado={(nombre, contrasena) =>
 						setAbierto({ tipo: "clave", nombre, contrasena, nuevo: true })
 					}
 				/>
+			) : abierto?.tipo === "permisos" ? (
+				<PermisosUsuario u={abierto.u} rol={rol} onCerrar={cerrar} />
+			) : abierto?.tipo === "clave" ? (
+				<Clave {...abierto} onCerrar={cerrar} />
 			) : abierto?.tipo === "resetear" ? (
-				<Resetear
-					u={abierto.u}
-					onCerrar={() => setAbierto(null)}
-					onHecho={(contrasena) =>
+				<Confirmar
+					titulo="Resetear contraseña"
+					boton="Generar contraseña nueva"
+					ocupado="Generando…"
+					onCerrar={cerrar}
+					hacer={async () => {
+						const r = await resetear({ data: { id: abierto.u.id } });
+						// Sin respuesta: la sesión venció y ya va al login.
+						if (!r) return;
+						await releer();
 						setAbierto({
 							tipo: "clave",
 							nombre: nombreDe(abierto.u),
-							contrasena,
+							contrasena: r.contrasena,
 							nuevo: false,
-						})
+						});
+					}}
+				>
+					Se genera una contraseña nueva para <b>{nombreDe(abierto.u)}</b> y se
+					cierran sus sesiones abiertas. La actual deja de servir.
+				</Confirmar>
+			) : abierto?.tipo === "bloquear" ? (
+				<Confirmar
+					titulo={
+						abierto.u.estado === "activo"
+							? "Bloquear usuario"
+							: "Desbloquear usuario"
 					}
+					boton={abierto.u.estado === "activo" ? "Bloquear" : "Desbloquear"}
+					ocupado="Guardando…"
+					onCerrar={cerrar}
+					hacer={async () => {
+						await actualizar({
+							data: {
+								id: abierto.u.id,
+								estado: abierto.u.estado === "activo" ? "bloqueado" : "activo",
+							},
+						});
+						await releer();
+						cerrar();
+					}}
+				>
+					{abierto.u.estado === "activo" ? (
+						<>
+							<b>{nombreDe(abierto.u)}</b> no podrá entrar y se cierran sus
+							sesiones abiertas. Puedes desbloquear su cuenta cuando quieras.
+						</>
+					) : (
+						<>
+							<b>{nombreDe(abierto.u)}</b> podrá volver a entrar con su misma
+							contraseña.
+						</>
+					)}
+				</Confirmar>
+			) : abierto?.tipo === "mover" ? (
+				<Confirmar
+					titulo={`Agregar a ${abierto.a.nombre}`}
+					boton="Cambiar de rol"
+					ocupado="Guardando…"
+					onCerrar={cerrar}
+					hacer={async () => {
+						await actualizar({
+							data: { id: abierto.u.id, rol: abierto.a.id },
+						});
+						setElegida(abierto.u.id);
+						await releer();
+						cerrar();
+					}}
+				>
+					<b>{nombreDe(abierto.u)}</b> deja el rol{" "}
+					{roles.find((r) => r.id === abierto.u.rol)?.nombre} y pasa a{" "}
+					{abierto.a.nombre}, con los permisos de ese rol.
+					{abierto.u.propios.length
+						? " Sus permisos personalizados se quitan."
+						: null}
+				</Confirmar>
+			) : abierto?.tipo === "rol-nuevo" || abierto?.tipo === "rol-nombre" ? (
+				<FormRol
+					rol={abierto.tipo === "rol-nombre" ? rol : null}
+					roles={asignables}
+					desde={
+						(asignables.find((r) => r.id === "lector") ?? asignables[0])?.id ??
+						""
+					}
+					onCerrar={cerrar}
+					onCreado={async (id) => {
+						await releer();
+						cerrar();
+						await abrirRol(id);
+					}}
 				/>
-			) : abierto?.tipo === "permisos" ? (
-				<PermisosUsuario
-					u={abierto.u}
-					ocultas={lector}
-					onCerrar={() => setAbierto(null)}
-				/>
-			) : abierto?.tipo === "clave" ? (
-				<Clave {...abierto} onCerrar={() => setAbierto(null)} />
+			) : abierto?.tipo === "rol-eliminar" ? (
+				delRol.length ? (
+					<Confirmar titulo={`Eliminar ${rol.nombre}`} onCerrar={cerrar}>
+						Este rol tiene {personas(delRol.length)}. Muévelas primero a otro
+						rol desde Editar datos y después podrás eliminarlo.
+					</Confirmar>
+				) : (
+					<Confirmar
+						titulo={`Eliminar ${rol.nombre}`}
+						boton="Eliminar rol"
+						ocupado="Eliminando…"
+						onCerrar={cerrar}
+						hacer={async () => {
+							await eliminar({ data: { id: rol.id } });
+							await abrirRol("lector");
+							await releer();
+							cerrar();
+						}}
+					>
+						Se borra el rol y lo que marcaste en él. No se puede deshacer.
+					</Confirmar>
+				)
 			) : null}
 		</MarcoCuenta>
 	);
 }
 
-function FormUsuario({
+function Persona({
 	u,
 	esYo,
-	onCerrar,
-	onCreado,
-}: {
-	u: FilaUsuario | null;
-	esYo: boolean;
-	onCerrar: () => void;
-	onCreado: (nombre: string, contrasena: string) => void;
-}) {
-	const router = useRouter();
-	const crear = useServerFn(crearUsuario);
-	const actualizar = useServerFn(actualizarUsuario);
-	const [errores, setErrores] = useState<Record<string, string>>({});
-	const [general, setGeneral] = useState("");
-	const [ocupado, setOcupado] = useState(false);
-	const maestra = u?.rol === "root";
-	// Al crear, el usuario se sugiere con el nombre (Néstor Castillo →
-	// nestor.castillo) hasta que se escribe a mano.
-	const [usuario, setUsuario] = useState(u?.usuario ?? "");
-	const [aMano, setAMano] = useState(Boolean(u));
-	const sugerir = (e: React.FormEvent<HTMLFormElement>) => {
-		if (aMano) return;
-		const f = new FormData(e.currentTarget);
-		setUsuario(
-			sugerirUsuario(
-				String(f.get("nombre") ?? ""),
-				String(f.get("apellido") ?? ""),
-			),
-		);
-	};
-
-	const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
-		e.preventDefault();
-		const f = new FormData(e.currentTarget);
-		const r = usuarioSchema.safeParse({
-			nombre: f.get("nombre"),
-			apellido: f.get("apellido"),
-			usuario: f.get("usuario"),
-			email: f.get("email"),
-			// El rol de la cuenta maestra no se elige: el servidor lo conserva.
-			rol: maestra ? "admin" : (f.get("rol") ?? u?.rol),
-		});
-		setGeneral("");
-		if (!r.success) {
-			setErrores(erroresPorCampo(r.error.issues));
-			return;
-		}
-		setErrores({});
-		setOcupado(true);
-		try {
-			if (u) {
-				await actualizar({
-					data: {
-						...r.data,
-						id: u.id,
-						estado: f.get("estado") === "bloqueado" ? "bloqueado" : "activo",
-					},
-				});
-				await router.invalidate({ sync: true });
-				onCerrar();
-			} else {
-				const creado = await crear({ data: r.data });
-				// Sin respuesta: la sesión venció y ya va al login.
-				if (!creado) return;
-				await router.invalidate({ sync: true });
-				onCreado(nombreDe(r.data), creado.contrasena);
-			}
-		} catch (err) {
-			setGeneral(mensajeError(err));
-			setOcupado(false);
-		}
-	};
-
-	return (
-		<Dialogo
-			titulo={u ? `Editar a ${nombreDe(u)}` : "Nuevo usuario"}
-			onCerrar={onCerrar}
-		>
-			<form className="cu-form" onSubmit={enviar} onInput={sugerir} noValidate>
-				{general ? (
-					<p className="cu-aviso err" role="alert">
-						{general}
-					</p>
-				) : null}
-				<div className="cu-par">
-					<Campo
-						etiqueta="Nombre"
-						name="nombre"
-						defaultValue={u?.nombre}
-						autoComplete="off"
-						error={errores.nombre}
-					/>
-					<Campo
-						etiqueta="Apellido"
-						name="apellido"
-						defaultValue={u?.apellido}
-						autoComplete="off"
-						error={errores.apellido}
-					/>
-				</div>
-				<Campo
-					etiqueta="Usuario"
-					name="usuario"
-					value={usuario}
-					onChange={(e) => {
-						setAMano(true);
-						setUsuario(e.currentTarget.value);
-					}}
-					autoComplete="off"
-					autoCapitalize="none"
-					spellCheck={false}
-					error={errores.usuario}
-					ayuda="Con él entra; por ejemplo nestor.castillo."
-				/>
-				<Campo
-					etiqueta="Correo (opcional)"
-					name="email"
-					type="email"
-					defaultValue={u?.email ?? ""}
-					autoComplete="off"
-					error={errores.email}
-					ayuda="Si lo tiene, también puede entrar con él."
-				/>
-				<div className="cu-par">
-					<div className="cu-campo">
-						<label htmlFor="u-rol">Rol</label>
-						<select
-							id="u-rol"
-							name="rol"
-							defaultValue={u?.rol ?? "lector"}
-							disabled={esYo || maestra}
-						>
-							{maestra ? (
-								<option value="root">{NOMBRE_ROL.root}</option>
-							) : (
-								ROLES_ASIGNABLES.map((r) => (
-									<option key={r} value={r}>
-										{NOMBRE_ROL[r]}
-									</option>
-								))
-							)}
-						</select>
-					</div>
-					{u ? (
-						<div className="cu-campo">
-							<label htmlFor="u-estado">Estado</label>
-							<select
-								id="u-estado"
-								name="estado"
-								defaultValue={u.estado}
-								disabled={esYo}
-							>
-								<option value="activo">Activo</option>
-								<option value="bloqueado">Bloqueado (no puede entrar)</option>
-							</select>
-						</div>
-					) : null}
-				</div>
-				{maestra ? (
-					<p className="cu-ayuda">
-						La cuenta maestra no cambia de rol ni se bloquea.
-					</p>
-				) : esYo ? (
-					<p className="cu-ayuda">
-						No puedes cambiar tu propio rol ni bloquearte.
-					</p>
-				) : u ? (
-					<p className="cu-ayuda">
-						Bloquear cierra sus sesiones abiertas. Los usuarios no se borran: se
-						bloquean.
-						{u.propios.length
-							? " Si pasa a administrador, sus permisos personalizados se quitan."
-							: null}
-					</p>
-				) : (
-					<p className="cu-ayuda">
-						Al crearlo se genera una contraseña que verás una sola vez.
-					</p>
-				)}
-				{/* Un select deshabilitado no se envía: el valor va oculto. */}
-				{esYo && u ? (
-					<>
-						<input type="hidden" name="rol" value={u.rol} />
-						<input type="hidden" name="estado" value={u.estado} />
-					</>
-				) : null}
-				<div className="cu-botones">
-					<button type="button" className="rp-pill" onClick={onCerrar}>
-						Cancelar
-					</button>
-					<button type="submit" className="rp-pill cu-prim" disabled={ocupado}>
-						{ocupado ? "Guardando…" : u ? "Guardar cambios" : "Crear usuario"}
-					</button>
-				</div>
-			</form>
-		</Dialogo>
-	);
-}
-
-function Resetear({
-	u,
-	onCerrar,
-	onHecho,
+	elegida,
+	children,
 }: {
 	u: FilaUsuario;
-	onCerrar: () => void;
-	onHecho: (contrasena: string) => void;
+	esYo: boolean;
+	elegida: boolean;
+	children: React.ReactNode;
 }) {
-	const router = useRouter();
-	const resetear = useServerFn(resetearContrasena);
-	const [general, setGeneral] = useState("");
-	const [ocupado, setOcupado] = useState(false);
+	const ref = useRef<HTMLLIElement>(null);
+	useEffect(() => {
+		if (elegida) ref.current?.scrollIntoView({ block: "nearest" });
+	}, [elegida]);
 	return (
-		<Dialogo titulo="Resetear contraseña" onCerrar={onCerrar}>
-			<div className="cu-form">
-				{general ? (
-					<p className="cu-aviso err" role="alert">
-						{general}
-					</p>
+		<li ref={ref} className={`ur-persona${elegida ? " on" : ""}`}>
+			<span className="ur-quien">
+				<b>
+					{nombreDe(u)}
+					{esYo ? " (tú)" : null}
+				</b>
+				<span>{cuenta(u)}</span>
+				{u.usuario && u.email ? <span>{u.email}</span> : null}
+				<span className={`cu-estado ${u.estado}`}>
+					{u.estado === "activo" ? "Activo" : "Bloqueado"}
+				</span>
+				{u.propios.length ? (
+					<span className="ur-propios">Permisos personalizados</span>
 				) : null}
-				<p className="cu-txt">
-					Se genera una contraseña nueva para <b>{nombreDe(u)}</b> y se cierran
-					sus sesiones abiertas. La actual deja de servir.
-				</p>
-				<div className="cu-botones">
-					<button type="button" className="rp-pill" onClick={onCerrar}>
-						Cancelar
-					</button>
-					<button
-						type="button"
-						className="rp-pill cu-prim"
-						disabled={ocupado}
-						onClick={async () => {
-							setOcupado(true);
-							try {
-								const hecho = await resetear({ data: { id: u.id } });
-								// Sin respuesta: la sesión venció y ya va al login.
-								if (!hecho) return;
-								await router.invalidate({ sync: true });
-								onHecho(hecho.contrasena);
-							} catch (err) {
-								setGeneral(mensajeError(err));
-								setOcupado(false);
-							}
-						}}
-					>
-						{ocupado ? "Generando…" : "Generar contraseña nueva"}
-					</button>
-				</div>
-			</div>
-		</Dialogo>
+			</span>
+			<span className="ur-acc">{children}</span>
+		</li>
 	);
 }
 
-// La contraseña generada, una sola vez.
-function Clave({
-	nombre,
-	contrasena,
-	nuevo,
-	onCerrar,
+function Accion({
+	u,
+	t,
+	onClick,
 }: {
-	nombre: string;
-	contrasena: string;
-	nuevo: boolean;
-	onCerrar: () => void;
+	u: FilaUsuario;
+	t: string;
+	onClick: () => void;
 }) {
-	const [copiada, setCopiada] = useState(false);
 	return (
-		<Dialogo
-			titulo={nuevo ? "Usuario creado" : "Contraseña nueva"}
-			onCerrar={onCerrar}
+		<button
+			type="button"
+			className="rp-link"
+			aria-label={`${t}: ${nombreDe(u)}`}
+			onClick={onClick}
 		>
-			<div className="cu-form">
-				<p className="cu-txt">
-					Contraseña de <b>{nombre}</b>. Cópiala ahora:{" "}
-					<b>no se vuelve a mostrar</b>. Entrégasela por un canal privado; podrá
-					cambiarla en Mi perfil.
-				</p>
-				<div className="cu-clave">
-					<code>{contrasena}</code>
-					<button
-						type="button"
-						className="rp-pill"
-						onClick={async () => {
-							await navigator.clipboard.writeText(contrasena);
-							setCopiada(true);
-						}}
-					>
-						{copiada ? "Copiada" : "Copiar"}
-					</button>
-				</div>
-				<div className="cu-botones">
-					<button type="button" className="rp-pill cu-prim" onClick={onCerrar}>
-						Listo
-					</button>
-				</div>
-			</div>
-		</Dialogo>
+			{t}
+		</button>
 	);
 }

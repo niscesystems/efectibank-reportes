@@ -12,6 +12,7 @@ import {
 	LABELS,
 	type TareaVista,
 } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import { type Ficha as DatosFicha, obtenerFicha } from "#/server/balas";
 import { useColumnas, usePuede } from "./Cuenta";
 
@@ -50,7 +51,7 @@ const plural = (n: number, uno: string, varios: string) =>
 // Número de solicitud que abre su ficha (mismo estilo que la celda original).
 export function EnlaceSol({ sol }: { sol: string }) {
 	// Sin permiso para la ficha es solo el número.
-	if (!usePuede()("datos:ficha")) return <>{sol}</>;
+	if (!usePuede()(Permiso.DATOS_FICHA)) return <>{sol}</>;
 	return (
 		<Link
 			to="."
@@ -69,7 +70,7 @@ export function EnlaceSol({ sol }: { sol: string }) {
 export function FichaAbierta({ version }: { version: string }) {
 	const { sol } = useSearch({ strict: false }) as { sol?: string };
 	// Sin permiso no se pide (el servidor tampoco la daría).
-	const puede = usePuede()("datos:ficha");
+	const puede = usePuede()(Permiso.DATOS_FICHA);
 	// Con useServerFn, una sesión vencida lleva al login.
 	const pedir = useServerFn(obtenerFicha);
 	const [estado, setEstado] = useState<{

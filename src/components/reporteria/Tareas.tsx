@@ -17,6 +17,7 @@ import {
 	tsElim,
 	tsPend,
 } from "#/lib/balas";
+import { Permiso } from "#/lib/constants";
 import type { Tareas as DatosTareas } from "#/server/balas";
 import { usePuede } from "./Cuenta";
 import { Encabezado, useAbiertas } from "./Detalle";
@@ -41,7 +42,7 @@ const COLS_DETALLE = [
 export function Tareas({ datos, f, actualizar }: Props) {
 	const { abiertas, alternar } = useAbiertas();
 	const puede = usePuede();
-	const busca = puede("tareas:buscador");
+	const busca = puede(Permiso.TAREAS_BUSCADOR);
 	const n = datos.nFiltros;
 	const g = datos.grupos.length;
 	const pend = datos.grupos.reduce((s, x) => s + x.pend, 0);
@@ -116,7 +117,7 @@ export function Tareas({ datos, f, actualizar }: Props) {
 									<td className="vacio" colSpan={3}>
 										Ninguna tarea coincide.
 										{busca ? " Cambia la vista o borra la búsqueda." : null}
-										{puede("tareas:filtros")
+										{puede(Permiso.TAREAS_FILTROS)
 											? " Usa “Borrar todas” en el panel de filtros."
 											: null}
 									</td>

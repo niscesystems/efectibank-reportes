@@ -7,7 +7,8 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useRef } from "react";
 import { alSalirDeReportes, EST_COLOR } from "#/lib/balas";
-import { usePuedeVer } from "./Cuenta";
+import { Permiso } from "#/lib/constants";
+import { usePuede } from "./Cuenta";
 import { sinDefectos } from "./Marco";
 
 export function EstadoConInfo({
@@ -19,7 +20,7 @@ export function EstadoConInfo({
 }) {
 	const id = useId();
 	// Sin la pestaña Glosario, la descripción se muestra igual, sin el enlace.
-	const verGlosario = usePuedeVer("glosario");
+	const verGlosario = usePuede()(Permiso.GLOSARIO_VER);
 	const boton = useRef<HTMLButtonElement>(null);
 	const caja = useRef<HTMLDivElement>(null);
 
