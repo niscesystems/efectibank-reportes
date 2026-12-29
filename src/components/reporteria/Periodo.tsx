@@ -11,7 +11,7 @@ import {
 	lbl,
 	periodosRapidos,
 } from "#/lib/balas";
-import { useFechas } from "./Cuenta";
+import { useColumnas } from "./Cuenta";
 
 export function Periodo({
 	filtros,
@@ -24,7 +24,7 @@ export function Periodo({
 	actualizar: (cambios: Partial<Filtros>) => void;
 }) {
 	// Solo las fechas que permite su rol; sin ninguna, no hay periodo.
-	const permitidas = useFechas();
+	const permitidas = useColumnas();
 	const cols = COLS_PERIODO.filter((c) => permitidas.includes(c));
 	if (!cols.length) return null;
 	const { per } = filtros;

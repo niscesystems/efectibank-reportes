@@ -2,6 +2,7 @@
 // los deja como texto igual que se ven en la hoja (fechas dd/mm/aaaa, Si/No, "-")
 // y aplica las mismas reglas que la web original para cada pestaña.
 
+import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
@@ -10,16 +11,17 @@ import { cargas, glosario, registros, tareas } from "#/db/schema";
 import {
 	agruparTareas,
 	aIso,
+	COLS_CON_PERMISO,
 	type Col,
 	type Colf,
 	esVacio,
-	FECHAS_COLS,
 	FICHA_COMUNES,
 	type Fila,
 	type FilaTarea,
 	type Filtros,
 	filtrar,
 	filtrarTareas,
+	filtrosPredeterminados,
 	filtrosSchema,
 	type GrupoTareas,
 	type InfoTareas,
@@ -31,7 +33,6 @@ import {
 	perSchema,
 	SEG_FLAGS,
 	SEGS,
-	sinFechasOcultas,
 	sKey,
 	TAREAS_VAL,
 	type TareaVista,
@@ -41,8 +42,14 @@ import {
 	tareasSchema,
 	tsKey,
 } from "#/lib/balas";
-import type { Usuario } from "#/lib/cuenta";
-import { conSesion } from "./acceso";
+import {
+	filtrosPermitidos,
+	filtrosTareasPermitidos,
+	otroReporte,
+	SIN_FUNCION,
+	type Usuario,
+} from "#/lib/cuenta";
+import { conSesion, exigir } from "./acceso";
 
 // --- De la base a texto de hoja ------------------------------------------------
 
@@ -51,25 +58,19 @@ const dmy = (iso: string | null) =>
 const siNo = (b: boolean | null, vacio = "-") =>
 	b == null ? vacio : b ? "Si" : "No";
 
-// Permiso "Fechas en el reporte": las fechas que el usuario no tiene quedan
-// vacías en cada fila (tabla, Excel y ficha), y los filtros y el orden sobre
-// ellas se ignoran. Así no aparecen aunque se pidan escribiendo la URL.
-function conFechasDe<F extends Pick<Filtros, "colf" | "ord" | "per">>(
-	usuario: Usuario,
-	filas: Fila[],
-	f: F,
-): { filas: Fila[]; f: F } {
-	const ocultas = FECHAS_COLS.filter((c) => !usuario.fechas.includes(c));
-	if (!ocultas.length) return { filas, f };
-	return {
-		filas: filas.map((r) => {
-			const c = { ...r };
-			for (const k of ocultas) c[k] = "";
-			return c;
-		}),
-		f: sinFechasOcultas(f, usuario.fechas),
-	};
+// Las columnas con permiso (fechas y Tareas) que el usuario no tiene quedan
+// vacías en cada fila: tabla, Excel y ficha. Los filtros y el orden sobre ellas
+// los quita filtrosPermitidos.
+function filasPara(usuario: Usuario, filas: Fila[]): Fila[] {
+	const ocultas = COLS_CON_PERMISO.filter((c) => !usuario.columnas.includes(c));
+	if (!ocultas.length) return filas;
+	return filas.map((r) => {
+		const c = { ...r };
+		for (const k of ocultas) c[k] = "";
+		return c;
+	});
 }
+const veTareas = (u: Usuario) => u.columnas.includes("tareas");
 
 type Registro = typeof registros.$inferSelect;
 type Tarea = typeof tareas.$inferSelect;
@@ -267,8 +268,10 @@ function segmento(filas: Fila[], f: Filtros, col: string): Segmento {
 	return { col, larga, items: orden.map((k) => ({ k, n: vivos.get(k) ?? 0 })) };
 }
 
-export function panel(filas: Fila[], f: Filtros) {
-	return [...SEGS, ...SEG_FLAGS].map(([col]) => segmento(filas, f, col));
+function panel(filas: Fila[], f: Filtros, u: Usuario) {
+	return [...SEGS, ...SEG_FLAGS]
+		.filter(([col]) => col !== "tareas" || veTareas(u))
+		.map(([col]) => segmento(filas, f, col));
 }
 
 // --- Detalle de solicitudes ----------------------------------------------------
@@ -325,13 +328,29 @@ const detalleSchema = filtrosSchema.extend({
 	desde: z.enum(["detalle", "constructor"]),
 	pag: pagSchema,
 	per: perSchema,
+	// El reporte abierto, en Reportes.
+	rep: z.string().max(100).optional().catch(undefined),
 });
 
 export const obtenerDetalle = createServerFn({ method: "GET" })
 	.validator(detalleSchema)
 	.handler(
-		async ({ data: { desde, pag, ...pedido } }): Promise<Detalle> =>
+		async ({ data: { desde, pag, rep, ...pedido } }): Promise<Detalle> =>
 			conSesion({ pestana: desde }, async (db, yo) => {
+				// Un reporte que no puede abrir lleva al primero que sí.
+				const otro = desde === "constructor" ? otroReporte(rep, yo) : null;
+				if (otro)
+					throw redirect({
+						to: "/constructor",
+						search: {
+							q: "",
+							colf: filtrosPredeterminados(otro),
+							fechaop: "o",
+							ord: "",
+							rep: otro,
+						},
+						replace: true,
+					});
 				const [hoja, glo] = await Promise.all([
 					datosHoja(db),
 					db
@@ -342,7 +361,8 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 						.from(glosario),
 				]);
 				const { ts, carga } = hoja;
-				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
+				const filas = filasPara(yo, hoja.filas);
+				const f = filtrosPermitidos(pedido, desde, yo, rep);
 				const vista = ordenar(filtrar(filas, f), f.ord);
 				// Una página que ya no existe (enlace viejo) muestra la última.
 				const pagina = Math.min(
@@ -361,7 +381,7 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 					carga,
 					hoja: filas.length,
 					filtradas: vista.length,
-					segmentos: panel(filas, f),
+					segmentos: panel(filas, f, yo),
 					unicas: new Set(vista.map((r) => r.id_solicitud)).size,
 					prd: n("Producción"),
 					pre: n("Pre-Producción"),
@@ -370,7 +390,10 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 					sinFechaPeriodo,
 					filas: vista
 						.slice((pagina - 1) * LIMITE, pagina * LIMITE)
-						.map((r) => ({ ...r, info: ts.porFila.get(r.fila) ?? null })),
+						.map((r) => ({
+							...r,
+							info: (veTareas(yo) && ts.porFila.get(r.fila)) || null,
+						})),
 					glosario: Object.fromEntries(
 						glo
 							.filter((g) => !esVacio(g.descripcion ?? ""))
@@ -383,6 +406,7 @@ export const obtenerDetalle = createServerFn({ method: "GET" })
 const excelSchema = filtrosSchema.extend({
 	desde: z.enum(["detalle", "constructor"]),
 	per: perSchema,
+	rep: z.string().max(100).optional().catch(undefined),
 	// Reporte tareas pendientes: una fila por tarea pendiente del registro.
 	pendientes: z.boolean().default(false),
 });
@@ -394,14 +418,18 @@ export const obtenerFilasExcel = createServerFn({ method: "GET" })
 	.validator(excelSchema)
 	.handler(
 		async ({
-			data: { desde, pendientes, ...pedido },
+			data: { desde, pendientes, rep, ...pedido },
 		}): Promise<Record<string, string | number>[]> =>
 			conSesion({ pestana: desde }, async (db, yo) => {
+				exigir(yo, `${desde}:excel`);
+				if (desde === "constructor" && otroReporte(rep, yo))
+					throw new Error(SIN_FUNCION);
 				const hoja = await datosHoja(db);
-				const { filas, f } = conFechasDe(yo, hoja.filas, pedido);
+				const filas = filasPara(yo, hoja.filas);
+				const f = filtrosPermitidos(pedido, desde, yo, rep);
 				const vista = ordenar(filtrar(filas, f), f.ord);
 				return vista.flatMap((r) => {
-					const info = hoja.ts.porFila.get(r.fila);
+					const info = veTareas(yo) ? hoja.ts.porFila.get(r.fila) : undefined;
 					const fila = { ...r, tareas: info ? info.pend || "✓" : "" };
 					const items = pendientes
 						? (info?.items ?? []).filter((t) => t.pend)
@@ -438,9 +466,10 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 			conSesion(
 				{ pestana: ["detalle", "constructor", "tareas"] },
 				async (db, yo) => {
+					exigir(yo, "datos:ficha");
 					const hoja = await datosHoja(db);
 					const { ts } = hoja;
-					const { filas } = conFechasDe(yo, hoja.filas, { colf: {}, ord: "" });
+					const filas = filasPara(yo, hoja.filas);
 					const propias = filas
 						.filter((r) => r.id_solicitud.trim() === sol)
 						.reverse();
@@ -453,12 +482,14 @@ export const obtenerFicha = createServerFn({ method: "GET" })
 						sol,
 						comunes,
 						registros: propias.map((r) => {
-							const g = ts.porFila.get(r.fila);
+							const g = veTareas(yo) ? ts.porFila.get(r.fila) : undefined;
 							return { ...r, listaTareas: g?.items ?? [], pend: g?.pend ?? 0 };
 						}),
-						sueltas: ts.sinSol.filter(
-							(t) => !esVacio(t.solicitud) && t.solicitud.trim() === sol,
-						),
+						sueltas: veTareas(yo)
+							? ts.sinSol.filter(
+									(t) => !esVacio(t.solicitud) && t.solicitud.trim() === sol,
+								)
+							: [],
 					};
 				},
 			),
@@ -520,7 +551,7 @@ export const obtenerResumen = createServerFn({ method: "GET" })
 				// Los gráficos usan todas las fechas (el de pases a producción se
 				// muestra a todos: son totales por mes), pero el panel no filtra por
 				// fechas que el usuario no ve.
-				const f = sinFechasOcultas(pedido, yo.fechas);
+				const f = filtrosPermitidos(pedido, "resumen", yo);
 				const vista = filtrar(filas, f);
 				const equipoEstado = new Map<string, number>();
 				for (const r of vista) {
@@ -531,7 +562,7 @@ export const obtenerResumen = createServerFn({ method: "GET" })
 					carga,
 					hoja: filas.length,
 					filtradas: vista.length,
-					segmentos: panel(filas, f),
+					segmentos: panel(filas, f, yo),
 					unicas: new Set(vista.map((r) => r.id_solicitud)).size,
 					porEstado: porEstado(vista),
 					porMes: porMes(vista),
@@ -564,8 +595,9 @@ export type Tareas = {
 export const obtenerTareas = createServerFn({ method: "GET" })
 	.validator(tareasSchema)
 	.handler(
-		async ({ data: f }): Promise<Tareas> =>
-			conSesion({ pestana: "tareas" }, async (db) => {
+		async ({ data: pedido }): Promise<Tareas> =>
+			conSesion({ pestana: "tareas" }, async (db, yo) => {
+				const f = filtrosTareasPermitidos(pedido, yo);
 				const [regs, tars, [ultima]] = await Promise.all([
 					db
 						.select({

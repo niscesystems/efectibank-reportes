@@ -18,6 +18,7 @@ import {
 	tsPend,
 } from "#/lib/balas";
 import type { Tareas as DatosTareas } from "#/server/balas";
+import { usePuede } from "./Cuenta";
 import { Encabezado, useAbiertas } from "./Detalle";
 import { EnlaceSol } from "./Ficha";
 import { IconoBorrar, Lista } from "./PanelFiltros";
@@ -39,6 +40,8 @@ const COLS_DETALLE = [
 
 export function Tareas({ datos, f, actualizar }: Props) {
 	const { abiertas, alternar } = useAbiertas();
+	const puede = usePuede();
+	const busca = puede("tareas:buscador");
 	const n = datos.nFiltros;
 	const g = datos.grupos.length;
 	const pend = datos.grupos.reduce((s, x) => s + x.pend, 0);
@@ -64,24 +67,26 @@ export function Tareas({ datos, f, actualizar }: Props) {
 					esta pestaña usa su propio panel, Filtros de tareas.
 				</p>
 			</div>
-			<div className="ts-bar">
-				{/* biome-ignore lint/a11y/useSemanticElements: mismo marcado que la web original (un fieldset cambia el diseño) */}
-				<div className="rp-seg" role="group" aria-label="Qué tareas ver">
-					{datos.vistas.map((v) => (
-						<button
-							key={v.k}
-							type="button"
-							className={f.tv === v.k ? "on" : ""}
-							aria-pressed={f.tv === v.k}
-							onClick={() => actualizar({ tv: v.k })}
-						>
-							{v.t}
-							<span className="n">{fmt(v.n)}</span>
-						</button>
-					))}
+			{busca ? (
+				<div className="ts-bar">
+					{/* biome-ignore lint/a11y/useSemanticElements: mismo marcado que la web original (un fieldset cambia el diseño) */}
+					<div className="rp-seg" role="group" aria-label="Qué tareas ver">
+						{datos.vistas.map((v) => (
+							<button
+								key={v.k}
+								type="button"
+								className={f.tv === v.k ? "on" : ""}
+								aria-pressed={f.tv === v.k}
+								onClick={() => actualizar({ tv: v.k })}
+							>
+								{v.t}
+								<span className="n">{fmt(v.n)}</span>
+							</button>
+						))}
+					</div>
+					<BuscarTareas q={f.tq} onCambio={(tq) => actualizar({ tq })} />
 				</div>
-				<BuscarTareas q={f.tq} onCambio={(tq) => actualizar({ tq })} />
-			</div>
+			) : null}
 			<p className="rp-cnt">{conteo}</p>
 			{datos.total ? (
 				<div className="rp-tablewrap tp">
@@ -109,8 +114,11 @@ export function Tareas({ datos, f, actualizar }: Props) {
 							{!g ? (
 								<tr>
 									<td className="vacio" colSpan={3}>
-										Ninguna tarea coincide. Cambia la vista, borra la búsqueda o
-										usa “Borrar todas” en el panel de filtros.
+										Ninguna tarea coincide.
+										{busca ? " Cambia la vista o borra la búsqueda." : null}
+										{puede("tareas:filtros")
+											? " Usa “Borrar todas” en el panel de filtros."
+											: null}
 									</td>
 								</tr>
 							) : (

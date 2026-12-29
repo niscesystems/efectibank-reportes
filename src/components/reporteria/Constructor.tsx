@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
 	COLS,
 	type Col,
+	colOculta,
 	colsDeReportes,
 	colsDeTabla,
 	colsPermitidas,
@@ -21,14 +22,15 @@ import {
 	fmt,
 	lbl,
 	sigOrden,
-	sinFechasOcultas,
+	sinColsOcultas,
 	sonPorDefecto,
 	WIDE,
 } from "#/lib/balas";
+import { type Reporte as ClaveReporte, REPORTES } from "#/lib/cuenta";
 import type { Detalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
-import { useFechas } from "./Cuenta";
+import { useColumnas, usePuede } from "./Cuenta";
 import {
 	Columnas,
 	conTareas,
@@ -101,10 +103,7 @@ const COLS_PRIORIZADOS: readonly Col[] = [
 	"fecha_fin_uat",
 ];
 
-const PREDEF: Record<
-	"produccion" | "iniciativas" | "pendientes" | "priorizados",
-	Predef
-> = {
+const PREDEF: Record<ClaveReporte, Predef> = {
 	produccion: {
 		t: "Reportes Producción",
 		d: "Solicitudes con fecha de producción (columna S) en el mes actual o fecha tentativa de producción (columna L) en el mes actual o el siguiente, salvo que cambies las fechas en el panel de filtros. Se muestran con las columnas elegidas en Columnas visibles.",
@@ -161,9 +160,9 @@ const esPredef = (k: string): k is keyof typeof PREDEF =>
 	Object.hasOwn(PREDEF, k);
 // Columnas con que abre un reporte sin parámetro rcols: las de Reportes menos
 // las que ese predeterminado oculta.
-const colsDeInicio = (key: string) => (fechas?: readonly string[]) => {
+const colsDeInicio = (key: string) => (permitidas?: readonly string[]) => {
 	const ocultas = esPredef(key) ? PREDEF[key].ocultas : undefined;
-	return colsDeReportes(fechas).filter((c) => !ocultas?.includes(c));
+	return colsDeReportes(permitidas).filter((c) => !ocultas?.includes(c));
 };
 // Lo que cambia en la URL al abrir un predeterminado: solo sus filtros, con las
 // fechas del mes en que se abre, y sus columnas (no las elegidas en otro reporte).
@@ -299,20 +298,18 @@ const mismoFiltro = (a: FiltrosGuardados, b: FiltrosGuardados) =>
 // Condiciones (y orden) de un reporte guardado sobre fechas que este rol no ve:
 // no se aplican aquí, pero son del reporte (otro rol que use este navegador sí
 // las tiene).
-const fechaOculta = (fechas: readonly string[]) => (c: string) =>
-	c.startsWith("fecha") && !fechas.includes(c);
-const tieneOcultas = (g: Guardado, fechas: readonly string[]) =>
-	Object.keys(g.filtros.colf).some(fechaOculta(fechas)) ||
-	fechaOculta(fechas)(g.filtros.ord.replace(/^-/, ""));
+const tieneOcultas = (g: Guardado, permitidas: readonly string[]) =>
+	Object.keys(g.filtros.colf).some(colOculta(permitidas)) ||
+	colOculta(permitidas)(g.filtros.ord.replace(/^-/, ""));
 
 // Al guardar sobre un reporte (o copiarlo), los filtros nuevos conservan esas
 // condiciones: quien guarda no las ve ni las puede cambiar.
 function conOcultasDe(
 	nuevos: FiltrosGuardados,
 	antes: FiltrosGuardados,
-	fechas: readonly string[],
+	permitidas: readonly string[],
 ): FiltrosGuardados {
-	const oculta = fechaOculta(fechas);
+	const oculta = colOculta(permitidas);
 	return {
 		...nuevos,
 		colf: {
@@ -328,12 +325,12 @@ function conOcultasDe(
 // Columnas con que se ve un reporte guardado: las suyas en el orden de Detalle
 // (ORDEN_COLS, sin las fechas que su rol no tiene: el orden nunca lo eligió
 // quien lo guardó). Si no le queda ninguna, las de inicio.
-function colsDeGuardado(g: Guardado, fechas: readonly string[]): Col[] {
-	const permitidas = colsPermitidas(fechas);
-	const propias = permitidas.filter((c) => g.cols.includes(c));
+function colsDeGuardado(g: Guardado, permitidas: readonly string[]): Col[] {
+	const cols = colsPermitidas(permitidas);
+	const propias = cols.filter((c) => g.cols.includes(c));
 	return colsDeTabla(propias).length
 		? propias
-		: permitidas.filter((c) => COLS_INICIO.includes(c));
+		: cols.filter((c) => COLS_INICIO.includes(c));
 }
 
 type Props = {
@@ -353,13 +350,17 @@ export function verReporte(
 	rep: string | undefined,
 	lista: Guardado[] | null,
 	cols: string[] | undefined,
-	fechas: readonly string[],
+	permitidas: readonly string[],
 ) {
 	const reporte = reporteDe(rep, lista);
-	const visibles = columnasVisibles(cols, fechas, colsDeInicio(reporte.key));
+	const visibles = columnasVisibles(
+		cols,
+		permitidas,
+		colsDeInicio(reporte.key),
+	);
 	const verCols: Col[] =
 		reporte.tipo === "guardado"
-			? colsDeGuardado(reporte.row, fechas)
+			? colsDeGuardado(reporte.row, permitidas)
 			: reporte.tipo === "falta"
 				? []
 				: visibles;
@@ -381,15 +382,18 @@ export function Constructor({
 	guardados,
 }: Props) {
 	const { lista, escribir } = guardados;
-	const fechas = useFechas();
+	const permitidas = useColumnas();
 	const { reporte, visibles, verCols, titulo } = verReporte(
 		rep,
 		lista,
 		cols,
-		fechas,
+		permitidas,
 	);
+	const puede = usePuede();
 	const tabla = useRef<HTMLDivElement>(null);
 	const [rapido, setRapido] = useState({ msg: "", key: "" });
+
+	const abre = (r: ClaveReporte) => puede(`constructor:${r}`);
 
 	const partes = filtroTexto(filtros);
 	const conteo = verCols.length
@@ -413,7 +417,7 @@ export function Constructor({
 			id,
 			nombre: nombre.slice(0, 80),
 			cols: colsNuevo,
-			filtros: de ? conOcultasDe(actuales, de, fechas) : actuales,
+			filtros: de ? conOcultasDe(actuales, de, permitidas) : actuales,
 			base,
 			creado: new Date().toISOString(),
 		};
@@ -451,7 +455,7 @@ export function Constructor({
 						msg={rapido.key === reporte.key ? rapido.msg : ""}
 						eliminar={(g) => {
 							escribir((l) => l.filter((x) => x.id !== g.id));
-							actualizar(abrirPredef("produccion"));
+							actualizar(abrirPredef(REPORTES.find(abre) ?? "produccion"));
 						}}
 						guardarFiltros={(g) => {
 							try {
@@ -463,7 +467,7 @@ export function Constructor({
 													filtros: conOcultasDe(
 														filtrosActuales(filtros),
 														x.filtros,
-														fechas,
+														permitidas,
 													),
 												}
 											: x,
@@ -485,15 +489,19 @@ export function Constructor({
 						}
 					/>
 					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
-					{reporte.tipo === "predef" ? (
+					{reporte.tipo === "predef" && puede("constructor:columnas") ? (
 						<Columnas
 							conteo={conteo}
 							visibles={visibles}
-							permitidas={colsPermitidas(fechas)}
-							inicio={colsDeInicio(reporte.key)(fechas)}
+							permitidas={colsPermitidas(permitidas)}
+							inicio={colsDeInicio(reporte.key)(permitidas)}
 							setCols={(next) =>
 								actualizar({
-									rcols: sonPorDefecto(next, fechas, colsDeInicio(reporte.key))
+									rcols: sonPorDefecto(
+										next,
+										permitidas,
+										colsDeInicio(reporte.key),
+									)
 										? undefined
 										: next,
 								})
@@ -654,7 +662,9 @@ function Rail({
 }) {
 	const [menu, setMenu] = useState(false);
 	const [creando, setCreando] = useState(false);
-	const fechas = useFechas();
+	const permitidas = useColumnas();
+	const puede = usePuede();
+	const guarda = puede("constructor:crear");
 	const rail = useRef<HTMLElement>(null);
 	const boton = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -749,17 +759,19 @@ function Rail({
 						{menu ? "▴" : "▾"}
 					</span>
 				</button>
-				<button
-					type="button"
-					className={`rp-pill rb-crear-btn${creando ? " on" : ""}`}
-					aria-expanded={creando}
-					onClick={() => {
-						setMenu(false);
-						setCreando(!creando);
-					}}
-				>
-					+ Crear reporte
-				</button>
+				{guarda ? (
+					<button
+						type="button"
+						className={`rp-pill rb-crear-btn${creando ? " on" : ""}`}
+						aria-expanded={creando}
+						onClick={() => {
+							setMenu(false);
+							setCreando(!creando);
+						}}
+					>
+						+ Crear reporte
+					</button>
+				) : null}
 				{reporte.tipo === "predef" ? (
 					<span
 						className="rb-lock"
@@ -779,16 +791,16 @@ function Rail({
 					onKeyDown={teclas}
 				>
 					<p className="rb-mg">Predeterminados</p>
-					{Object.entries(PREDEF).map(([key, r]) =>
+					{REPORTES.filter((r) => puede(`constructor:${r}`)).map((key) =>
 						opcion(
 							key,
-							r.t,
-							`${colsDeInicio(key)(fechas).length} columnas`,
+							PREDEF[key].t,
+							`${colsDeInicio(key)(permitidas).length} columnas`,
 							() => actualizar(abrirPredef(key)),
 						),
 					)}
-					<p className="rb-mg">Mis reportes</p>
-					{lista === null ? (
+					{guarda ? <p className="rb-mg">Mis reportes</p> : null}
+					{!guarda ? null : lista === null ? (
 						<p className="rb-nota">Cargando tus reportes…</p>
 					) : !lista.length ? (
 						<p className="rb-nota">
@@ -800,7 +812,7 @@ function Rail({
 							opcion(
 								`g:${g.id}`,
 								g.nombre,
-								`${colsDeGuardado(g, fechas).length} columnas · ${fechaCorta(g.creado)}`,
+								`${colsDeGuardado(g, permitidas).length} columnas · ${fechaCorta(g.creado)}`,
 								() =>
 									actualizar({
 										rep: `g:${g.id}`,
@@ -848,8 +860,10 @@ function FormCrear({
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => input.current?.focus(), []);
 
-	const fechas = useFechas();
-	const fOcultas = fechas.filter((c) => !visibles.includes(c)).length;
+	const permitidas = useColumnas();
+	const fOcultas = permitidas.filter(
+		(c) => c !== "tareas" && !visibles.includes(c),
+	).length;
 	// Nombres usados: los predeterminados y los reportes que ya guardaste.
 	const usados = new Set(
 		[
@@ -946,7 +960,7 @@ function Cabecera({
 	guardarComoNuevo: (g: Guardado) => void;
 }) {
 	const [borrar, setBorrar] = useState("");
-	const fechas = useFechas();
+	const permitidas = useColumnas();
 	const partes = filtroTexto(filtros);
 	const filtrosTxt = partes.length
 		? partes.join("; ")
@@ -955,9 +969,16 @@ function Cabecera({
 	// Se compara sin las condiciones sobre fechas que su rol no ve: tampoco se
 	// aplican a los filtros de arriba.
 	const igual = g
-		? mismoFiltro(sinFechasOcultas(g.filtros, fechas), filtrosActuales(filtros))
+		? mismoFiltro(
+				sinColsOcultas(g.filtros, permitidas),
+				filtrosActuales(filtros),
+			)
 		: true;
-	const ocultas = g ? tieneOcultas(g, fechas) : false;
+	const ocultas = g ? tieneOcultas(g, permitidas) : false;
+	// Sin el panel de filtros, la descripción no invita a usarlo.
+	const d = usePuede()("constructor:filtros")
+		? reporte.d
+		: reporte.d.replace(/; puedes [^;]*\.$/, ".");
 	// Descripción oculta y nada más que mostrar: sin la caja, que dejaría un
 	// espacio en blanco sobre la tabla.
 	if (reporte.tipo === "predef" && reporte.dOculta)
@@ -972,7 +993,7 @@ function Cabecera({
 				{reporte.tipo === "falta" ? (
 					<h2 className="rp-h2">{reporte.t}</h2>
 				) : null}
-				{reporte.d ? <p className="rp-sub">{reporte.d}</p> : null}
+				{d ? <p className="rp-sub">{d}</p> : null}
 			</div>
 			{g ? (
 				<>

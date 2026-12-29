@@ -17,7 +17,7 @@ import {
 	TAREAS_VAL,
 } from "#/lib/balas";
 import type { Segmento } from "#/server/balas";
-import { useFechas } from "./Cuenta";
+import { useColumnas } from "./Cuenta";
 
 type Props = {
 	filtros: Filtros;
@@ -186,8 +186,8 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 		guardar({ ...colf, [col]: cur });
 	};
 
-	// Solo las fechas que permite su rol (las otras el servidor no las filtra).
-	const permitidas = useFechas();
+	// Solo las fechas que puede ver (las otras el servidor no las filtra).
+	const permitidas = useColumnas();
 	const segFechas = SEG_FECHAS.filter(([c]) => permitidas.includes(c));
 	const fechasActivas = segFechas.filter(
 		([c]) => colf[c] && !Array.isArray(colf[c]),
@@ -268,37 +268,39 @@ function Segmentacion({ filtros, segmentos, filtradas, actualizar }: Props) {
 				</div>
 			</div>
 			<div className="sg-grid">
-				{SEGS.map(([col, nombre]) => {
-					const s = sel(col);
-					return (
-						<section
-							key={col}
-							className={clase("sg-box", col, s.length > 0)}
-							aria-label={`Segmentación ${nombre}`}
-						>
-							{cabeza(
-								nombre,
-								s.length,
-								borrar([col]),
-								`Borrar selección de ${nombre}`,
-								col,
-							)}
-							<Lista
-								seg={seg(col)}
-								nombre={nombre}
-								sel={s}
-								onAlternar={(k) => alternar(col, k)}
-							/>
-							{col === "tareas" ? (
-								<p className="rp-tn-nota">
-									Es el ícono que se ve a la derecha del nombre de la solicitud:
-									el número de pendientes, ✓ si están todas concluidas o nada si
-									no tiene tareas.
-								</p>
-							) : null}
-						</section>
-					);
-				})}
+				{SEGS.filter(([c]) => c !== "tareas" || permitidas.includes(c)).map(
+					([col, nombre]) => {
+						const s = sel(col);
+						return (
+							<section
+								key={col}
+								className={clase("sg-box", col, s.length > 0)}
+								aria-label={`Segmentación ${nombre}`}
+							>
+								{cabeza(
+									nombre,
+									s.length,
+									borrar([col]),
+									`Borrar selección de ${nombre}`,
+									col,
+								)}
+								<Lista
+									seg={seg(col)}
+									nombre={nombre}
+									sel={s}
+									onAlternar={(k) => alternar(col, k)}
+								/>
+								{col === "tareas" ? (
+									<p className="rp-tn-nota">
+										Es el ícono que se ve a la derecha del nombre de la
+										solicitud: el número de pendientes, ✓ si están todas
+										concluidas o nada si no tiene tareas.
+									</p>
+								) : null}
+							</section>
+						);
+					},
+				)}
 				<section
 					className={clase("sg-box sg-flags", "flags", nCom > 0)}
 					aria-label="Segmentación comunicación y comité"

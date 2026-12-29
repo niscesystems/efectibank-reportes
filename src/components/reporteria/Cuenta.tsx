@@ -5,9 +5,15 @@
 
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { Col } from "#/lib/balas";
-import { esAdmin, NOMBRE_ROL, PESTANAS, type Pestana } from "#/lib/cuenta";
+import {
+	esAdmin,
+	type Funcion,
+	NOMBRE_ROL,
+	PESTANAS,
+	type Pestana,
+} from "#/lib/cuenta";
 import { cerrarSesion } from "#/server/sesion";
 import { BotonCabecera } from "./Cabecera";
 import { sinDefectos } from "./Marco";
@@ -23,10 +29,18 @@ export function usePuedeVer(pestana: Pestana | readonly Pestana[]) {
 	return piden.some((p) => usuario.pestanas.includes(p));
 }
 
-// Las columnas de fecha que puede ver (permiso "Fechas en el reporte"). El
-// servidor ya las manda vacías; esto es para no mostrar sus columnas ni botones.
-export function useFechas(): Col[] {
-	return sesionApi.useLoaderData().usuario.fechas;
+export const useUsuario = () => sesionApi.useLoaderData().usuario;
+
+// Si puede usar una función de una pestaña o ver un dato (catálogo de permisos).
+export function usePuede() {
+	const { funciones } = useUsuario();
+	return (f: Funcion) => funciones.includes(f);
+}
+
+// De las columnas con permiso (fechas y Tareas), las que puede ver. El servidor
+// ya manda vacías las otras; esto es para no mostrar sus columnas ni botones.
+export function useColumnas(): Col[] {
+	return useUsuario().columnas;
 }
 
 const iniciales = (n: string, a: string) =>
@@ -211,3 +225,40 @@ export const mensajeError = (e: unknown) =>
 	e instanceof Error && e.message
 		? e.message
 		: "No se pudo completar. Vuelve a intentarlo.";
+
+// <dialog> modal: Escape o "Cancelar" lo cierran.
+export function Dialogo({
+	titulo,
+	clase = "",
+	onCerrar,
+	children,
+}: {
+	titulo: string;
+	clase?: string;
+	onCerrar: () => void;
+	children: React.ReactNode;
+}) {
+	const ref = useRef<HTMLDialogElement>(null);
+	useEffect(() => {
+		ref.current?.showModal();
+	}, []);
+	return (
+		<dialog
+			ref={ref}
+			className={`cu-dlg ${clase}`}
+			aria-labelledby="dlg-t"
+			onCancel={(e) => {
+				e.preventDefault();
+				onCerrar();
+			}}
+		>
+			<h2 className="rp-h2" id="dlg-t">
+				{titulo}
+			</h2>
+			{children}
+		</dialog>
+	);
+}
+
+export const nombreDe = (u: { nombre: string; apellido: string }) =>
+	`${u.nombre} ${u.apellido}`;

@@ -181,11 +181,11 @@ export const usuarios = pgTable(
 	],
 );
 
-// Permisos por rol que marca un administrador en la pantalla Usuarios: las
-// pestañas que ve el lector (`permiso` = id de la pestaña, como "tareas") y
-// sus fechas del reporte ("fecha:<columna>", como "fecha:fecha_produccion");
-// el administrador y la cuenta maestra ven todo sin filas aquí. Sin fila, el
-// permiso está concedido.
+// Permisos por rol que marca un administrador en la pantalla Usuarios: una fila
+// por permiso del catálogo (GRUPOS_PERMISO en src/lib/cuenta.ts), por su id:
+// "tareas", "detalle:excel", "datos:ficha", "fecha:fecha_produccion". El
+// administrador y la cuenta maestra ven todo sin filas aquí. Sin fila, el permiso
+// está concedido.
 export const permisosRol = pgTable(
 	"permisos_rol",
 	{

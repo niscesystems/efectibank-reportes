@@ -9,7 +9,7 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
-import { useFechas } from "#/components/reporteria/Cuenta";
+import { usePuede, useUsuario } from "#/components/reporteria/Cuenta";
 import { Detalle } from "#/components/reporteria/Detalle";
 import { Marco } from "#/components/reporteria/Marco";
 import { Buscador } from "#/components/reporteria/PanelFiltros";
@@ -20,9 +20,9 @@ import {
 	columnasVisibles,
 	lbl,
 	perSchema,
-	sinFechasOcultas,
 	sonPorDefecto,
 } from "#/lib/balas";
+import { filtrosPermitidos } from "#/lib/cuenta";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 // El periodo (per) es solo de esta pestaña.
@@ -49,13 +49,22 @@ export const Route = createFileRoute("/_sesion/")({
 });
 
 function PaginaDetalle() {
-	const { cols, rcols: _rcols, rep: _rep, ...pedido } = Route.useSearch();
+	const {
+		cols: elegidas,
+		rcols: _rcols,
+		rep: _rep,
+		...pedido
+	} = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar<BusquedaDetalle>();
-	// Las fechas que no permite su rol tampoco van como columnas del Excel.
-	const fechas = useFechas();
-	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
-	const filtros = sinFechasOcultas(pedido, fechas);
+	const usuario = useUsuario();
+	const puede = usePuede();
+	// Las columnas que no puede ver tampoco van en el Excel.
+	const permitidas = usuario.columnas;
+	// Sin elegir columnas, las del inicio.
+	const cols = puede("detalle:columnas") ? elegidas : undefined;
+	// Solo los filtros que tiene a la vista (el servidor ignora los otros).
+	const filtros = filtrosPermitidos(pedido, "detalle", usuario);
 	return (
 		<Marco
 			pestana="detalle"
@@ -64,7 +73,7 @@ function PaginaDetalle() {
 			filtros={filtros}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
-				const visibles = colsDeExcel(columnasVisibles(cols, fechas));
+				const visibles = colsDeExcel(columnasVisibles(cols, permitidas));
 				return {
 					modo: "detalle",
 					nombre: "Solicitudes",
@@ -79,20 +88,26 @@ function PaginaDetalle() {
 			<Detalle
 				titulo="Solicitudes"
 				buscador={
-					<Buscador filtros={filtros} actualizar={actualizar} sinLimpiar />
+					puede("detalle:buscador") ? (
+						<Buscador filtros={filtros} actualizar={actualizar} sinLimpiar />
+					) : null
 				}
 				estados={
 					<>
-						<Periodo
-							filtros={filtros}
-							sinFecha={datos.sinFechaPeriodo}
-							actualizar={actualizar}
-						/>
-						<Recorrido
-							segmentos={datos.segmentos}
-							filtros={filtros}
-							actualizar={actualizar}
-						/>
+						{puede("detalle:periodo") ? (
+							<Periodo
+								filtros={filtros}
+								sinFecha={datos.sinFechaPeriodo}
+								actualizar={actualizar}
+							/>
+						) : null}
+						{puede("detalle:estados") ? (
+							<Recorrido
+								segmentos={datos.segmentos}
+								filtros={filtros}
+								actualizar={actualizar}
+							/>
+						) : null}
 					</>
 				}
 				datos={datos}
@@ -101,7 +116,9 @@ function PaginaDetalle() {
 				actualizar={actualizar}
 				setCols={(next) =>
 					// Las de por defecto no se escriben en la URL.
-					actualizar({ cols: sonPorDefecto(next, fechas) ? undefined : next })
+					actualizar({
+						cols: sonPorDefecto(next, permitidas) ? undefined : next,
+					})
 				}
 			/>
 		</Marco>

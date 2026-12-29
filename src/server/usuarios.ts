@@ -15,7 +15,6 @@ import {
 	ESTADOS_USUARIO,
 	type EstadoUsuario,
 	MIN_PESTANAS,
-	type Permisos,
 	type PermisosPropios,
 	permisosDe,
 	permisosUsuarioSchema,
@@ -226,9 +225,9 @@ export const resetearContrasena = createServerFn({ method: "POST" })
 	);
 
 // --- Permisos por rol -----------------------------------------------------------
-// Del lector: "Pestañas que ve" (una fila por pestaña) y "Fechas en el reporte"
-// (una fila por columna de fecha, "fecha:<columna>"), cada una con si la tiene o
-// no. El administrador y la cuenta maestra ven todo y no se configuran.
+// Del lector: una fila por permiso del catálogo (GRUPOS_PERMISO) que se tocó,
+// con si lo tiene o no. El administrador y la cuenta maestra ven todo y no se
+// configuran. A la pantalla van los que no tiene.
 
 async function ocultasLector(db: Database | Transaccion): Promise<string[]> {
 	const filas = await db
@@ -238,10 +237,6 @@ async function ocultasLector(db: Database | Transaccion): Promise<string[]> {
 			and(eq(permisosRol.rol, "lector"), eq(permisosRol.permitido, false)),
 		);
 	return filas.map((o) => o.permiso);
-}
-
-async function permisosLector(db: Database | Transaccion): Promise<Permisos> {
-	return permisosDe("lector", await ocultasLector(db));
 }
 
 // Los permisos propios de cada lector que tiene alguno.
@@ -273,8 +268,8 @@ async function propiosDeLectores(db: Transaccion) {
 }
 
 export const obtenerPermisos = createServerFn({ method: "GET" }).handler(
-	async (): Promise<{ lector: Permisos }> =>
-		conSesion("admin", async (db) => ({ lector: await permisosLector(db) })),
+	async (): Promise<{ lector: string[] }> =>
+		conSesion("admin", async (db) => ({ lector: await ocultasLector(db) })),
 );
 
 // Guarda solo los permisos del lector que cambiaron (no todos: así no se pisa
@@ -309,8 +304,8 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 				// Con lo que ya estaba guardado, tiene que quedarle alguna pestaña;
 				// si no, no se guarda nada.
 				const ocultas = await ocultasLector(tx);
-				const lector = permisosDe("lector", ocultas);
-				if (!lector.pestanas.length) throw new Error(MIN_PESTANAS);
+				if (!permisosDe("lector", ocultas).pestanas.length)
+					throw new Error(MIN_PESTANAS);
 				// Tampoco puede dejar sin pestañas a quien tiene permisos propios.
 				const sinNada = (await propiosDeLectores(tx)).filter(
 					(l) => !permisosDe("lector", ocultas, l.propios).pestanas.length,
@@ -319,7 +314,7 @@ export const guardarPermisos = createServerFn({ method: "POST" })
 					throw new Error(
 						`No se guardó: por sus permisos propios se quedaría sin pestañas ${sinNada.map((l) => l.nombre).join(", ")}. Cámbialos primero en la lista de usuarios.`,
 					);
-				return { lector };
+				return { lector: ocultas };
 			}),
 		),
 	);

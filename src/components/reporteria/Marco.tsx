@@ -23,7 +23,7 @@ import {
 } from "#/server/sincronizar";
 import { porDefecto } from "./busqueda";
 import { BotonCabecera, useCabeceraContraida } from "./Cabecera";
-import { MenuUsuario } from "./Cuenta";
+import { MenuUsuario, usePuede } from "./Cuenta";
 import { FichaAbierta } from "./Ficha";
 import { PanelFiltros } from "./PanelFiltros";
 import { type Revision, Sincronizar } from "./Sincronizar";
@@ -283,7 +283,7 @@ export function Marco({
 	actualizar,
 	lateral,
 	fuenteExcel,
-	sinPanel = false,
+	sinPanel: sinNada = false,
 	panelOculto = false,
 	children,
 }: {
@@ -308,6 +308,12 @@ export function Marco({
 	// Solo un admin carga el Excel; el lector no ve el botón ni puede arrastrarlo.
 	const { usuario } = sesionApi.useLoaderData();
 	const admin = esAdmin(usuario.rol);
+	const puede = usePuede();
+	// Sin permiso, el panel de filtros o el botón de Excel no se ven.
+	const sinPanel =
+		sinNada || (pestana !== "glosario" && !puede(`${pestana}:filtros`));
+	const sinExcel =
+		sinNada || (pestana !== "glosario" && !puede(`${pestana}:excel`));
 	const panel = usePanel(panelOculto);
 	const input = useRef<HTMLInputElement>(null);
 	const raiz = useRef<HTMLDivElement>(null);
@@ -502,7 +508,7 @@ export function Marco({
 										cargar(f);
 									}}
 								/>
-								{sinPanel ? null : (
+								{sinExcel ? null : (
 									<button
 										type="button"
 										className="rp-pill"

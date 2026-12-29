@@ -13,9 +13,10 @@ import {
 	useGuardados,
 	verReporte,
 } from "#/components/reporteria/Constructor";
-import { useFechas } from "#/components/reporteria/Cuenta";
+import { usePuede, useUsuario } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
-import { colfAlEntrar, colsDeExcel, sinFechasOcultas } from "#/lib/balas";
+import { colfAlEntrar, colsDeExcel } from "#/lib/balas";
+import { filtrosPermitidos } from "#/lib/cuenta";
 import { obtenerDetalle, obtenerFilasExcel } from "#/server/balas";
 
 export const Route = createFileRoute("/_sesion/constructor")({
@@ -33,8 +34,10 @@ export const Route = createFileRoute("/_sesion/constructor")({
 				replace: true,
 			});
 	},
-	// El reporte elegido y las columnas visibles no cambian las filas.
-	loaderDeps: ({ search: { q, colf, fechaop, ord, pag } }) => ({
+	// Las columnas visibles no cambian las filas. El reporte sí puede: el servidor
+	// comprueba que lo tenga permitido y, sin el panel de filtros, usa los suyos.
+	loaderDeps: ({ search: { q, colf, fechaop, ord, pag, rep } }) => ({
+		rep,
 		q,
 		colf,
 		fechaop,
@@ -50,13 +53,15 @@ export const Route = createFileRoute("/_sesion/constructor")({
 });
 
 function PaginaConstructor() {
-	const { cols: _cols, rcols: cols, rep, ...pedido } = Route.useSearch();
+	const { cols: _cols, rcols, rep, ...pedido } = Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar();
 	const guardados = useGuardados();
-	const fechas = useFechas();
-	// Sin filtros ni orden sobre fechas que su rol no ve (el servidor los ignora).
-	const filtros = sinFechasOcultas(pedido, fechas);
+	const usuario = useUsuario();
+	const permitidas = usuario.columnas;
+	const cols = usePuede()("constructor:columnas") ? rcols : undefined;
+	// Solo los filtros que tiene a la vista (el servidor ignora los otros).
+	const filtros = filtrosPermitidos(pedido, "constructor", usuario, rep);
 	return (
 		<Marco
 			pestana="constructor"
@@ -68,14 +73,14 @@ function PaginaConstructor() {
 					rep,
 					guardados.lista,
 					cols,
-					fechas,
+					permitidas,
 				);
 				const visibles = colsDeExcel(verCols);
 				const heads = Object.fromEntries(visibles.map((k) => [k, titulo(k)]));
 				// Este reporte muestra además las tareas pendientes de cada registro.
 				const pendientes = reporte.tipo === "predef" && !!reporte.pendientes;
 				const rows = await obtenerFilasExcel({
-					data: { ...filtros, desde: "constructor", pendientes },
+					data: { ...filtros, desde: "constructor", rep, pendientes },
 				});
 				if (!pendientes)
 					return {

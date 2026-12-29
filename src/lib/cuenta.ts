@@ -2,7 +2,18 @@
 // validaciones de los formularios y mensajes). Sin acceso a la base.
 
 import { z } from "zod";
-import { type Col, FECHAS_COLS } from "./balas";
+import {
+	COLS_CON_PERMISO,
+	type Col,
+	esPredeterminado,
+	FECHAS_COLS,
+	type Filtros,
+	type FiltrosTareas,
+	filtrosPredeterminados,
+	lbl,
+	sinColsOcultas,
+	tareasPorDefecto,
+} from "./balas";
 
 // root: la cuenta maestra (usuario "admin"), una sola, creada por script.
 // Gestiona a todos y nadie más puede editarla. admin: ve todo, carga el Excel y
@@ -38,29 +49,162 @@ export const PESTANAS = [
 export type Pestana = (typeof PESTANAS)[number]["id"];
 export const IDS_PESTANA = PESTANAS.map((p) => p.id) as [Pestana, ...Pestana[]];
 
-// "Fechas en el reporte": las columnas de fecha de Detalle y Constructor. En
-// permisos_rol cada una va como "fecha:<columna>" (fecha:fecha_produccion).
-export const FECHAS_PERMISO = FECHAS_COLS as [Col, ...Col[]];
+// --- Permisos -------------------------------------------------------------------
+// El catálogo: cada pestaña con sus funciones, y los datos de las solicitudes.
+// Se guardan por su id (en permisos_rol y permisos_usuario): "detalle" es ver la
+// pestaña, "detalle:excel" una función suya, "datos:ficha" un dato y
+// "fecha:<columna>" una fecha. Sin fila guardada, el permiso se tiene, así que
+// uno nuevo no le quita nada a nadie.
+
+const FUNCIONES = {
+	detalle: [
+		["buscador", "Buscador"],
+		["periodo", "Periodo"],
+		["estados", "Estados en flechas"],
+		["filtros", "Barra de filtros"],
+		["columnas", "Columnas visibles"],
+		["excel", "Descargar Excel"],
+	],
+	resumen: [
+		["filtros", "Barra de filtros"],
+		["excel", "Descargar Excel"],
+	],
+	constructor: [
+		["produccion", "Reportes Producción"],
+		["iniciativas", "Reporte iniciativas"],
+		["pendientes", "Reporte tareas pendientes"],
+		["priorizados", "Requerimientos priorizados"],
+		["crear", "Crear y guardar reportes"],
+		["filtros", "Barra de filtros"],
+		["columnas", "Columnas visibles"],
+		["excel", "Descargar Excel"],
+	],
+	tareas: [
+		["buscador", "Buscador y vistas"],
+		["filtros", "Barra de filtros"],
+		["excel", "Descargar Excel"],
+	],
+	glosario: [["buscador", "Buscador"]],
+} as const satisfies Record<Pestana, readonly (readonly [string, string])[]>;
+
+const DATOS = [
+	["datos:ficha", "Ficha de la solicitud"],
+	["datos:tareas", "Tareas de cada solicitud"],
+] as const;
+
+export type Funcion =
+	| {
+			[P in Pestana]: `${P}:${(typeof FUNCIONES)[P][number][0]}`;
+	  }[Pestana]
+	| (typeof DATOS)[number][0];
+
 export const permisoFecha = (c: string) => `fecha:${c}`;
 
-// Lo que ve cada rol: el administrador (y la cuenta maestra) siempre todo; el
-// lector, lo que marque un administrador. Un permiso sin fila guardada se tiene.
-// `ocultas`: los permisos guardados como no permitidos ("tareas", "fecha:…").
-// `propios`: los del usuario (permisos_usuario), que mandan sobre los del rol,
-// para quitar o para dar.
+// Los predeterminados de Reportes, en el orden del menú.
+export const REPORTES = [
+	"produccion",
+	"iniciativas",
+	"pendientes",
+	"priorizados",
+] as const;
+export type Reporte = (typeof REPORTES)[number];
+
+export type GrupoPermisos = {
+	id: Pestana | "datos";
+	t: string;
+	permisos: { id: string; t: string }[];
+};
+export const GRUPOS_PERMISO: GrupoPermisos[] = [
+	...PESTANAS.map((p) => ({
+		id: p.id,
+		t: p.t,
+		permisos: [
+			{ id: p.id as string, t: "Ver la pestaña" },
+			...FUNCIONES[p.id].map(([k, t]) => ({ id: `${p.id}:${k}`, t })),
+		],
+	})),
+	{
+		id: "datos",
+		t: "Datos de las solicitudes",
+		permisos: [
+			...DATOS.map(([id, t]) => ({ id, t })),
+			...FECHAS_COLS.map((c) => ({ id: permisoFecha(c), t: lbl(c) })),
+		],
+	},
+];
+export const IDS_PERMISO = GRUPOS_PERMISO.flatMap((g) =>
+	g.permisos.map((p) => p.id),
+) as [string, ...string[]];
+
+type Tiene = (permiso: string) => boolean;
+
+// Si lo tiene según su rol (`ocultas`: los guardados como no permitidos) y los
+// suyos (`propios`), que mandan sobre los del rol, para quitar o para dar.
+export function tienePermiso(
+	ocultas: readonly string[],
+	propios: PermisosPropios = [],
+): Tiene {
+	const suyos = mapaPropios(propios);
+	const fuera = new Set(ocultas);
+	return (permiso) => suyos.get(permiso) ?? !fuera.has(permiso);
+}
+
+// Por qué un permiso marcado no hace nada (depende de otro que no tiene), o
+// null si rige.
+export function sinEfecto(id: string, tiene: Tiene): string | null {
+	const pestana = PESTANAS.find((p) => id.startsWith(`${p.id}:`));
+	if (pestana && !tiene(pestana.id)) return `No ve la pestaña ${pestana.t}.`;
+	if (id === "constructor:pendientes" && !tiene("datos:tareas"))
+		return "Necesita Tareas de cada solicitud.";
+	if (
+		id === "constructor" &&
+		!REPORTES.some((r) => {
+			const f = `constructor:${r}`;
+			return tiene(f) && (r !== "pendientes" || tiene("datos:tareas"));
+		})
+	)
+		return "Necesita al menos un reporte marcado.";
+	return null;
+}
+
+// Los permisos que rigen: los que tiene y no dependen de otro que le falta.
+export function permisosVigentes(tiene: Tiene): string[] {
+	const rige = (id: string) => tiene(id) && !sinEfecto(id, tiene);
+	const reportes = rige("constructor");
+	return IDS_PERMISO.filter(
+		(id) => rige(id) && (reportes || !id.startsWith("constructor")),
+	);
+}
+
+export type Permisos = {
+	// Pestañas que puede abrir.
+	pestanas: Pestana[];
+	// De las columnas con permiso (fechas y Tareas), las que ve.
+	columnas: Col[];
+	// Lo que puede usar dentro de las pestañas.
+	funciones: Funcion[];
+};
+
+// Lo que ve cada uno: el administrador (y la cuenta maestra) siempre todo; el
+// lector, lo que marque un administrador para su rol o para él.
 export function permisosDe(
 	rol: Rol,
 	ocultas: readonly string[] = [],
 	propios: PermisosPropios = [],
-): { pestanas: Pestana[]; fechas: Col[] } {
-	if (esAdmin(rol))
-		return { pestanas: [...IDS_PESTANA], fechas: [...FECHAS_PERMISO] };
-	const suyos = mapaPropios(propios);
-	const tiene = (permiso: string) =>
-		suyos.get(permiso) ?? !ocultas.includes(permiso);
+): Permisos {
+	const ids = new Set(
+		permisosVigentes(
+			esAdmin(rol) ? () => true : tienePermiso(ocultas, propios),
+		),
+	);
 	return {
-		pestanas: IDS_PESTANA.filter((p) => tiene(p)),
-		fechas: FECHAS_PERMISO.filter((c) => tiene(permisoFecha(c))),
+		pestanas: IDS_PESTANA.filter((p) => ids.has(p)),
+		columnas: COLS_CON_PERMISO.filter((c) =>
+			ids.has(c === "tareas" ? "datos:tareas" : permisoFecha(c)),
+		),
+		funciones: [...ids].filter(
+			(id): id is Funcion => id.includes(":") && !id.startsWith("fecha:"),
+		),
 	};
 }
 
@@ -71,16 +215,72 @@ export type PermisosPropios = { permiso: string; permitido: boolean }[];
 export const mapaPropios = (propios: PermisosPropios) =>
 	new Map(propios.map((p) => [p.permiso, p.permitido]));
 
-// Las fechas pueden quedar en cero: entonces no ve ninguna.
-export type Permisos = { pestanas: Pestana[]; fechas: Col[] };
-
 export const MIN_PESTANAS = "El lector tiene que ver al menos una pestaña.";
 
-// Lo que se puede cambiar del lector: sus pestañas y "fecha:<columna>".
-const IDS_PERMISO = [...IDS_PESTANA, ...FECHAS_PERMISO.map(permisoFecha)] as [
-	string,
-	...string[],
-];
+// --- Lo que se aplica de la URL según los permisos ---------------------------------
+// Un filtro que la persona no puede ver ni quitar no se aplica, venga de otra
+// pestaña o escrito a mano en la URL. Lo usan el servidor, que decide, y la web,
+// para mostrar lo mismo.
+
+type FiltrosUrl = Pick<Filtros, "q" | "colf" | "ord" | "fechaop" | "per">;
+
+export function filtrosPermitidos<F extends FiltrosUrl>(
+	pedido: F,
+	desde: "detalle" | "resumen" | "constructor",
+	u: Permisos,
+	// El reporte abierto, en Reportes.
+	rep?: string,
+): F {
+	const puede = (f: Funcion) => u.funciones.includes(f);
+	const f = { ...pedido };
+	if (desde === "detalle") {
+		if (!puede("detalle:buscador")) f.q = "";
+		if (!puede("detalle:periodo")) f.per = undefined;
+		// Las flechas y el panel comparten el filtro Estado.
+		if (!puede("detalle:filtros"))
+			f.colf =
+				puede("detalle:estados") && f.colf.estado
+					? { estado: f.colf.estado }
+					: {};
+	} else if (!puede(`${desde}:filtros`)) {
+		// Aquí la búsqueda está dentro del panel. Un predeterminado se ve con sus
+		// propios filtros; uno guardado, con los que tiene.
+		if (desde === "resumen") {
+			f.q = "";
+			f.colf = {};
+		} else if (esPredeterminado(rep)) {
+			f.q = "";
+			f.fechaop = "o";
+			f.colf = filtrosPredeterminados(rep ?? "produccion");
+		}
+	}
+	return sinColsOcultas(f, u.columnas);
+}
+
+export function filtrosTareasPermitidos(
+	f: FiltrosTareas,
+	u: Permisos,
+): FiltrosTareas {
+	const { tv, tq, tord: _orden, ...panel } = tareasPorDefecto;
+	return {
+		...f,
+		...(u.funciones.includes("tareas:buscador") ? {} : { tv, tq }),
+		...(u.funciones.includes("tareas:filtros") ? {} : panel),
+	};
+}
+
+// Si no puede abrir ese reporte, el primero que sí; null si puede. (Sin ninguno
+// no ve la pestaña: ver sinEfecto.)
+export function otroReporte(
+	rep: string | undefined,
+	u: Permisos,
+): Reporte | null {
+	const puede = (r: Reporte | "crear") =>
+		u.funciones.includes(`constructor:${r}`);
+	const pedido = REPORTES.find((r) => r === rep) ?? "produccion";
+	if (esPredeterminado(rep) ? puede(pedido) : puede("crear")) return null;
+	return REPORTES.find(puede) ?? null;
+}
 
 // Cambios de "Permisos por rol": solo los permisos que se tocaron (una casilla,
 // o las fechas con Todas · Ninguna), para no pisar lo que otro administrador
@@ -116,11 +316,7 @@ export type Usuario = {
 	usuario: string | null;
 	email: string | null;
 	rol: Rol;
-	// Pestañas que puede abrir y columnas de fecha que ve (todo para un
-	// administrador).
-	pestanas: Pestana[];
-	fechas: Col[];
-};
+} & Permisos;
 
 // La primera pestaña que puede abrir (adonde va si entra a una que no).
 export const inicioDe = (pestanas: readonly Pestana[]) =>
@@ -128,6 +324,7 @@ export const inicioDe = (pestanas: readonly Pestana[]) =>
 
 export const SIN_PERMISO =
 	"Tu usuario es de lectura: esto lo puede hacer un administrador.";
+export const SIN_FUNCION = "Tu usuario no tiene permiso para esto.";
 
 export const emailSchema = z
 	.string()

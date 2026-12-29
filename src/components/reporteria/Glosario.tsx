@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { EST_COLOR, fmt } from "#/lib/balas";
 import type { BusquedaGlosario } from "#/routes/_sesion/glosario";
 import type { EstadoGlosario } from "#/server/balas";
-import { usePuedeVer } from "./Cuenta";
+import { usePuede, usePuedeVer } from "./Cuenta";
 
 // Fases que agrupan los estados de la hoja (comparación en minúsculas).
 const FASES: [string, string[]][] = [
@@ -24,10 +24,17 @@ const FASE_DE = new Map(FASES.flatMap(([f, es]) => es.map((e) => [e, f])));
 const norm = (v: string) => v.trim().toLowerCase();
 const registros = (n: number) => (n === 1 ? "registro" : "registros");
 
+// Si puede abrir Solicitudes y filtrar ahí por estado: sin las flechas ni el
+// panel, el enlace no filtraría nada.
+function useVerEnSolicitudes() {
+	const ve = usePuedeVer("detalle");
+	const puede = usePuede();
+	return ve && (puede("detalle:estados") || puede("detalle:filtros"));
+}
+
 // "Ver N en Detalle": suma Estado = [clave] a los filtros del panel y abre Detalle.
 function VerDetalle({ r }: { r: EstadoGlosario }) {
-	// Solo si puede abrir Detalle.
-	if (!usePuedeVer("detalle")) return null;
+	if (!useVerEnSolicitudes()) return null;
 	return (
 		<Link
 			to="/"
@@ -57,7 +64,8 @@ export function Glosario({
 	const [texto, setTexto] = useState(gq);
 	const [resaltado, setResaltado] = useState(gsel ?? "");
 	// "Ver en Detalle" no aparece si su rol no tiene esa pestaña.
-	const verDetalle = usePuedeVer("detalle");
+	const verDetalle = useVerEnSolicitudes();
+	const busca = usePuede()("glosario:buscador");
 	const zona = useRef<HTMLDivElement>(null);
 
 	// Al llegar con gsel (desde el (i) de Detalle): se resalta, se lleva a la
@@ -79,7 +87,7 @@ export function Glosario({
 		actualizar({ gq: v });
 	};
 
-	const q = texto.trim().toLowerCase();
+	const q = busca ? texto.trim().toLowerCase() : "";
 	const coincide = (r: EstadoGlosario) =>
 		!q || `${r.estado} ${r.descripcion}`.toLowerCase().includes(q);
 
@@ -108,15 +116,17 @@ export function Glosario({
 					están hoy en ese estado.
 				</p>
 			</div>
-			<input
-				className="gl-q"
-				id="glo-q"
-				type="search"
-				placeholder="Buscar un estado o una palabra de la descripción"
-				aria-label="Buscar en el glosario"
-				value={texto}
-				onChange={(e) => buscar(e.target.value)}
-			/>
+			{busca ? (
+				<input
+					className="gl-q"
+					id="glo-q"
+					type="search"
+					placeholder="Buscar un estado o una palabra de la descripción"
+					aria-label="Buscar en el glosario"
+					value={texto}
+					onChange={(e) => buscar(e.target.value)}
+				/>
+			) : null}
 			<div id="glosario-estados" ref={zona}>
 				{sinHoja ? (
 					<p className="rp-cnt">

@@ -19,9 +19,10 @@ import {
 	type TareaVista,
 	WIDE,
 } from "#/lib/balas";
+import type { Funcion } from "#/lib/cuenta";
 import type { Detalle as DatosDetalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
-import { useFechas } from "./Cuenta";
+import { useColumnas, usePuede } from "./Cuenta";
 import { EstadoConInfo } from "./EstadoConInfo";
 import { EnlaceSol } from "./Ficha";
 import { Paginador, textoConteo } from "./Paginador";
@@ -29,7 +30,7 @@ import { Paginador, textoConteo } from "./Paginador";
 type Props = {
 	titulo: string;
 	// Lo que va arriba del título (el buscador, que aquí no está en el panel).
-	buscador: React.ReactNode;
+	buscador?: React.ReactNode;
 	// Lo que va bajo el título (el periodo y el filtro por estado).
 	estados?: React.ReactNode;
 	datos: DatosDetalle;
@@ -50,8 +51,9 @@ export function Detalle({
 	setCols,
 }: Props) {
 	// Fechas que permite su rol: las demás no son columnas para él.
-	const fechas = useFechas();
-	const visibles = columnasVisibles(cols, fechas);
+	const permitidas = useColumnas();
+	const puede = usePuede();
+	const visibles = columnasVisibles(cols, permitidas);
 	const tabla = useRef<HTMLDivElement>(null);
 	const partes = filtroTexto(filtros);
 	const conteo =
@@ -63,7 +65,7 @@ export function Detalle({
 	return (
 		<section id="detalle" role="tabpanel">
 			<div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-				<search className="rp-buscar">{buscador}</search>
+				{buscador ? <search className="rp-buscar">{buscador}</search> : null}
 				{/* El nombre ya se ve en su pestaña: aquí queda solo
 				    para lectores de pantalla (a pedido del dueño, 2026-12-28). */}
 				<div className="sr-only">
@@ -82,13 +84,17 @@ export function Detalle({
 					<b>{fmt(datos.prd)}</b> en Producción, <b>{fmt(datos.pre)}</b> en
 					Pre-Producción y <b>{fmt(datos.sin)}</b> sin estado.
 				</p>
-				<Columnas
-					conteo={conteo}
-					visibles={visibles}
-					permitidas={colsPermitidas(fechas)}
-					setCols={setCols}
-					inicio={colsPorDefecto(fechas)}
-				/>
+				{puede("detalle:columnas") ? (
+					<Columnas
+						conteo={conteo}
+						visibles={visibles}
+						permitidas={colsPermitidas(permitidas)}
+						setCols={setCols}
+						inicio={colsPorDefecto(permitidas)}
+					/>
+				) : (
+					<p className="rp-cnt">{conteo}</p>
+				)}
 				<BarraH tabla={tabla} id="tw-detalle" />
 				<div className="rp-tablewrap" id="tw-detalle" ref={tabla}>
 					<table className="rp-table">
@@ -111,11 +117,7 @@ export function Detalle({
 						</thead>
 						<Cuerpo
 							filas={datos.filas}
-							ayuda={
-								estados
-									? "Borra la búsqueda, amplía el periodo, usa “Quitar estados” o revisa el botón Filtros."
-									: "Usa “Limpiar filtros” para ver todas."
-							}
+							ayuda={ayudaSinFilas(puede)}
 							cols={visibles}
 							glosario={datos.glosario}
 						/>
@@ -129,6 +131,21 @@ export function Detalle({
 			</div>
 		</section>
 	);
+}
+
+// Cómo volver a ver filas, solo con los controles que tiene a la vista.
+function ayudaSinFilas(puede: (f: Funcion) => boolean) {
+	const pasos = [
+		puede("detalle:buscador") && "borra la búsqueda",
+		puede("detalle:periodo") && "amplía el periodo",
+		puede("detalle:estados") && "usa “Quitar estados”",
+		puede("detalle:filtros") && "revisa el botón Filtros",
+	].filter((p) => p !== false);
+	if (!pasos.length) return "";
+	const texto = new Intl.ListFormat("es", { type: "disjunction" }).format(
+		pasos,
+	);
+	return `${texto[0].toUpperCase()}${texto.slice(1)}.`;
 }
 
 export function Encabezado({

@@ -74,6 +74,14 @@ export const WIDE = new Set<string>([
 
 export const FECHAS_COLS = COLS.filter((c) => c.startsWith("fecha"));
 
+// Las columnas que dependen de un permiso: las fechas y Tareas. A quien no las
+// tiene, el servidor se las manda vacías y la web no las muestra. Las demás las
+// ven todos.
+export const COLS_CON_PERMISO: readonly Col[] = [...FECHAS_COLS, "tareas"];
+export const colOculta = (permitidas: readonly string[]) => (c: string) =>
+	(COLS_CON_PERMISO as readonly string[]).includes(c) &&
+	!permitidas.includes(c);
+
 // Las que se ven al entrar (a pedido del dueño, 2026-12-28): hasta
 // Estado, Tareas, que es el ícono junto al nombre, la fecha tentativa de TI y la
 // de producción. Las demás empiezan ocultas y se activan en "Columnas visibles".
@@ -142,31 +150,32 @@ export const ORDEN_COLS: Col[] = [
 	"id_solicitud_equipo",
 ];
 
-// Las columnas que puede ver alguien con esas fechas permitidas (permiso
-// "Fechas en el reporte" de su rol), en ORDEN_COLS: todas menos las fechas que
-// no tiene.
+// Las columnas que puede ver alguien, en ORDEN_COLS. `permitidas`: las de
+// COLS_CON_PERMISO que tiene.
 export const colsPermitidas = (
-	fechas: readonly string[] = FECHAS_COLS,
-): Col[] =>
-	ORDEN_COLS.filter((c) => !c.startsWith("fecha") || fechas.includes(c));
+	permitidas: readonly string[] = COLS_CON_PERMISO,
+): Col[] => {
+	const oculta = colOculta(permitidas);
+	return ORDEN_COLS.filter((c) => !oculta(c));
+};
 
 // Las que se ven sin parámetro cols: las de VISIBLES_AL_INICIO.
-export const colsPorDefecto = (fechas?: readonly string[]): Col[] =>
-	colsPermitidas(fechas).filter((c) => VISIBLES_AL_INICIO.includes(c));
+export const colsPorDefecto = (permitidas?: readonly string[]): Col[] =>
+	colsPermitidas(permitidas).filter((c) => VISIBLES_AL_INICIO.includes(c));
 
 // Las que se ven en Reportes sin parámetro rcols: todas las permitidas menos el
 // ID registro. No dependen de lo que esté oculto en Solicitudes, porque ahí se
 // arman los reportes (a pedido del dueño, 2026-12-28).
-export const colsDeReportes = (fechas?: readonly string[]): Col[] =>
-	colsPermitidas(fechas).filter((c) => c !== "id_solicitud_equipo");
+export const colsDeReportes = (permitidas?: readonly string[]): Col[] =>
+	colsPermitidas(permitidas).filter((c) => c !== "id_solicitud_equipo");
 
 // Si esas columnas son justo las de por defecto (entonces no van en la URL).
 export function sonPorDefecto(
 	cols: readonly string[],
-	fechas?: readonly string[],
+	permitidas?: readonly string[],
 	porDefecto = colsPorDefecto,
 ): boolean {
-	const d = porDefecto(fechas);
+	const d = porDefecto(permitidas);
 	return cols.length === d.length && d.every((c) => cols.includes(c));
 }
 
@@ -174,14 +183,14 @@ export function sonPorDefecto(
 // ORDEN_COLS; sin parámetro, las de por defecto de esa pestaña. Una fecha no permitida no se muestra aunque esté en cols.
 export function columnasVisibles(
 	cols: string[] | undefined,
-	fechas?: readonly string[],
+	permitidas?: readonly string[],
 	porDefecto = colsPorDefecto,
 ): Col[] {
-	if (!cols?.length) return porDefecto(fechas);
+	if (!cols?.length) return porDefecto(permitidas);
 	const set = new Set(cols);
-	const v = colsPermitidas(fechas).filter((k) => set.has(k));
+	const v = colsPermitidas(permitidas).filter((k) => set.has(k));
 	// Con solo Tareas no habría ninguna columna que dibujar.
-	return colsDeTabla(v).length ? v : porDefecto(fechas);
+	return colsDeTabla(v).length ? v : porDefecto(permitidas);
 }
 
 export const EST_COLOR: Record<string, string> = {
@@ -309,10 +318,11 @@ export type Filtros = z.infer<typeof filtrosSchema> & { per?: Per };
 
 // Sin los filtros y el orden sobre fechas que el usuario no puede ver (para que
 // no sirvan para deducirlas). El servidor lo aplica siempre.
-export function sinFechasOcultas<
-	F extends Pick<Filtros, "colf" | "ord" | "per">,
->(f: F, fechas: readonly string[]): F {
-	const oculta = (c: string) => c.startsWith("fecha") && !fechas.includes(c);
+export function sinColsOcultas<F extends Pick<Filtros, "colf" | "ord" | "per">>(
+	f: F,
+	permitidas: readonly string[],
+): F {
+	const oculta = colOculta(permitidas);
 	return {
 		...f,
 		colf: Object.fromEntries(
@@ -667,7 +677,8 @@ function fechasDelMes(mes: string): Colf {
 export const fechasPredeterminadas = (hoy = new Date()) =>
 	fechasDelMes(mesDeHoy(hoy));
 
-const esPredeterminado = (rep: unknown) => !String(rep ?? "").startsWith("g:");
+export const esPredeterminado = (rep: unknown) =>
+	!String(rep ?? "").startsWith("g:");
 
 // colf sin las fechas que puso un reporte predeterminado (de este mes o de otro:
 // un enlace guardado). Si las cambiaron a mano, son del usuario y se quedan.

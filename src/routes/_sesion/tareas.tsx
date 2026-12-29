@@ -5,16 +5,17 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
-import { useFechas } from "#/components/reporteria/Cuenta";
+import { useUsuario } from "#/components/reporteria/Cuenta";
 import { Marco } from "#/components/reporteria/Marco";
 import { PanelTareas, Tareas } from "#/components/reporteria/Tareas";
 import {
 	filtroTextoTareas,
 	fmt,
-	sinFechasOcultas,
+	sinColsOcultas,
 	tareasPorDefecto,
 	tareasSchema,
 } from "#/lib/balas";
+import { filtrosTareasPermitidos } from "#/lib/cuenta";
 import { obtenerTareas } from "#/server/balas";
 
 // Los filtros de solicitudes siguen en la URL (se conservan al volver a las
@@ -48,14 +49,17 @@ function PaginaTareas() {
 		Route.useSearch();
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar<BusquedaTareas>();
-	// Como en las demás pestañas: sin filtros sobre fechas que su rol no ve.
-	const fechas = useFechas();
-	const f = { tv, tq, tf, tfa, tfb, tsin, tord };
+	const usuario = useUsuario();
+	// Solo los filtros que tiene a la vista (el servidor ignora los otros).
+	const f = filtrosTareasPermitidos(
+		{ tv, tq, tf, tfa, tfb, tsin, tord },
+		usuario,
+	);
 	return (
 		<Marco
 			pestana="tareas"
 			datos={datos}
-			filtros={sinFechasOcultas({ q, colf, fechaop, ord }, fechas)}
+			filtros={sinColsOcultas({ q, colf, fechaop, ord }, usuario.columnas)}
 			actualizar={actualizar}
 			fuenteExcel={async () => {
 				const { hojaTareas } = await import("#/lib/excel/hojas");

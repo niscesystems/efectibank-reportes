@@ -13,7 +13,7 @@ import {
 	type TareaVista,
 } from "#/lib/balas";
 import { type Ficha as DatosFicha, obtenerFicha } from "#/server/balas";
-import { useFechas, usePuedeVer } from "./Cuenta";
+import { useColumnas, usePuede } from "./Cuenta";
 
 const ETIQUETA: Record<(typeof FICHA_COMUNES)[number], string> = {
 	nombre_solicitud: "Nombre",
@@ -49,6 +49,8 @@ const plural = (n: number, uno: string, varios: string) =>
 
 // Número de solicitud que abre su ficha (mismo estilo que la celda original).
 export function EnlaceSol({ sol }: { sol: string }) {
+	// Sin permiso para la ficha es solo el número.
+	if (!usePuede()("datos:ficha")) return <>{sol}</>;
 	return (
 		<Link
 			to="."
@@ -66,9 +68,8 @@ export function EnlaceSol({ sol }: { sol: string }) {
 // al cargar otro archivo, para volver a pedirla.
 export function FichaAbierta({ version }: { version: string }) {
 	const { sol } = useSearch({ strict: false }) as { sol?: string };
-	// La ficha sale de los datos de Detalle, su copia, Constructor y Tareas: sin
-	// ninguna de esas pestañas no se pide (el servidor tampoco la daría).
-	const puede = usePuedeVer(["detalle", "constructor", "tareas"]);
+	// Sin permiso no se pide (el servidor tampoco la daría).
+	const puede = usePuede()("datos:ficha");
 	// Con useServerFn, una sesión vencida lleva al login.
 	const pedir = useServerFn(obtenerFicha);
 	const [estado, setEstado] = useState<{
@@ -82,7 +83,7 @@ export function FichaAbierta({ version }: { version: string }) {
 		if (!puede)
 			return setEstado({
 				sol,
-				error: "Tu rol no tiene acceso a la ficha de las solicitudes.",
+				error: "Tu usuario no tiene acceso a la ficha de las solicitudes.",
 			});
 		let vigente = true;
 		setEstado((e) => (e?.sol === sol && e.ficha ? e : { sol }));
@@ -118,9 +119,10 @@ function Ficha({
 }) {
 	const navigate = useNavigate();
 	// Fechas que permite su rol: las otras llegan vacías y no se muestran.
-	const fechas: readonly string[] = useFechas();
-	const hitos = HITOS.filter(([c]) => fechas.includes(c));
-	const previstas = PREVISTAS.filter((c) => fechas.includes(c));
+	const permitidas: readonly string[] = useColumnas();
+	const conTareas = permitidas.includes("tareas");
+	const hitos = HITOS.filter(([c]) => permitidas.includes(c));
+	const previstas = PREVISTAS.filter((c) => permitidas.includes(c));
 	const dialogo = useRef<HTMLDialogElement>(null);
 	const cerrar = () =>
 		navigate({
@@ -223,8 +225,8 @@ function Ficha({
 								) : (
 									"Sin registros en Reqs_instalados_V1"
 								)}
-								{" · "}
-								{tareas ? (
+								{conTareas ? " · " : null}
+								{!conTareas ? null : tareas ? (
 									<>
 										<b>{plural(tareas, "tarea", "tareas")}</b>
 										{pend
@@ -318,11 +320,13 @@ function Ficha({
 										<blockquote className="fx-com">{r.Comentario}</blockquote>
 									) : null}
 
-									<Tareas
-										titulo="Tareas"
-										items={r.listaTareas}
-										vacio="Este equipo no tiene tareas."
-									/>
+									{conTareas ? (
+										<Tareas
+											titulo="Tareas"
+											items={r.listaTareas}
+											vacio="Este equipo no tiene tareas."
+										/>
+									) : null}
 								</section>
 							))}
 

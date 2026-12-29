@@ -5,11 +5,11 @@ import {
 	porDefecto,
 	useActualizar,
 } from "#/components/reporteria/busqueda";
-import { useFechas } from "#/components/reporteria/Cuenta";
+import { useColumnas } from "#/components/reporteria/Cuenta";
 import { Glosario } from "#/components/reporteria/Glosario";
 import { Marco } from "#/components/reporteria/Marco";
 import {
-	sinFechasOcultas,
+	sinColsOcultas,
 	tareasPorDefecto,
 	tareasSchema,
 	textoUrl,
@@ -44,12 +44,12 @@ function PaginaGlosario() {
 	const datos = Route.useLoaderData();
 	const actualizar = useActualizar<BusquedaGlosario>();
 	// Como en las demás pestañas: sin filtros sobre fechas que su rol no ve.
-	const fechas = useFechas();
+	const permitidas = useColumnas();
 	return (
 		<Marco
 			pestana="glosario"
 			datos={datos}
-			filtros={sinFechasOcultas({ q, colf, fechaop, ord }, fechas)}
+			filtros={sinColsOcultas({ q, colf, fechaop, ord }, permitidas)}
 			actualizar={actualizar}
 			sinPanel
 		>

@@ -17,10 +17,12 @@ import { sesiones, usuarios } from "#/db/schema";
 import { hashToken } from "#/lib/contrasena";
 import {
 	esAdmin,
+	type Funcion,
 	inicioDe,
 	type PermisosPropios,
 	type Pestana,
 	permisosDe,
+	SIN_FUNCION,
 	SIN_PERMISO,
 	type Usuario,
 } from "#/lib/cuenta";
@@ -72,6 +74,11 @@ export type Requisito =
 	| "lector"
 	| "admin"
 	| { pestana: Pestana | readonly Pestana[] };
+
+// Dentro de un handler: corta si no tiene esa función de la pestaña.
+export function exigir(usuario: Usuario, funcion: Funcion) {
+	if (!usuario.funciones.includes(funcion)) throw new Error(SIN_FUNCION);
+}
 
 // Abre la base, exige una sesión válida que cumpla `requisito` y corre `fn`.
 export function conSesion<T>(
