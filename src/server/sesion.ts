@@ -9,6 +9,7 @@ import {
 	setCookie,
 } from "@tanstack/react-start/server";
 import { and, eq, lte, ne, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { conDb } from "#/db";
 import { sesiones, usuarios } from "#/db/schema";
 import {
@@ -17,8 +18,21 @@ import {
 	nuevoToken,
 	verificarContrasena,
 } from "#/lib/contrasena";
-import { cambioSchema, credencialesSchema, type Usuario } from "#/lib/cuenta";
-import { COOKIE, conSesion, DURACION_S, leerSesion } from "./acceso";
+import {
+	cambioSchema,
+	credencialesSchema,
+	GESTION,
+	type Usuario,
+} from "#/lib/cuenta";
+import {
+	COOKIE,
+	COOKIE_VISTA,
+	conSesion,
+	DURACION_S,
+	DURACION_VISTA_S,
+	leerSesion,
+	personaDeVista,
+} from "./acceso";
 
 export const obtenerSesion = createServerFn({ method: "GET" }).handler(
 	async (): Promise<Usuario | null> => conDb(leerSesion),
@@ -67,6 +81,7 @@ export const iniciarSesion = createServerFn({ method: "POST" })
 				tokenHash: await hashToken(token),
 				expiraEn: new Date(Date.now() + DURACION_S * 1000),
 			});
+			deleteCookie(COOKIE_VISTA, { path: "/" });
 			setCookie(COOKIE, token, {
 				httpOnly: true,
 				secure: import.meta.env.PROD,
@@ -81,10 +96,33 @@ export const cerrarSesion = createServerFn({ method: "POST" }).handler(
 	async () => {
 		const token = getCookie(COOKIE);
 		deleteCookie(COOKIE, { path: "/" });
+		deleteCookie(COOKIE_VISTA, { path: "/" });
 		if (!token) return;
 		const th = await hashToken(token);
 		await conDb((db) => db.delete(sesiones).where(eq(sesiones.tokenHash, th)));
 	},
+);
+
+// Vista previa de lo que ve otra persona (ver COOKIE_VISTA en ./acceso).
+export const abrirVista = createServerFn({ method: "POST" })
+	.validator(z.object({ id: z.uuid() }))
+	.handler(async ({ data }) =>
+		conSesion(GESTION, async (db, yo) => {
+			if (!(await personaDeVista(db, yo, data.id)))
+				throw new Error("No puedes abrir la vista previa de esa persona.");
+			setCookie(COOKIE_VISTA, data.id, {
+				httpOnly: true,
+				secure: import.meta.env.PROD,
+				sameSite: "lax",
+				path: "/",
+				maxAge: DURACION_VISTA_S,
+			});
+			return { ok: true };
+		}),
+	);
+
+export const cerrarVista = createServerFn({ method: "POST" }).handler(
+	async () => deleteCookie(COOKIE_VISTA, { path: "/" }),
 );
 
 // Cambia la contraseña propia (admin y lector). Cierra las demás sesiones del

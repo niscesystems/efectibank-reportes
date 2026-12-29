@@ -2631,3 +2631,61 @@ body {
 		min-width: 44px;
 	}
 }
+
+.rp .ur-error {
+	margin-bottom: 8px;
+}
+/* Vista previa: una barra abajo, siempre a la vista. En amarillo, el color que la
+   web usa para lo que pide atención; debajo del panel de filtros en celular. */
+.rp.vp {
+	position: fixed;
+	z-index: 35;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 6px 20px;
+	min-height: 0;
+	padding: 10px 16px;
+	background: var(--dot);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.rp.vp p {
+	margin: 0;
+}
+.rp.vp button {
+	height: 34px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--navy);
+	color: #fff;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.rp.vp button:focus-visible {
+	outline: 2px solid var(--navy);
+	outline-offset: 2px;
+}
+/* Que no tape el final de la página. */
+body:has(.vp) .rp:not(.vp) {
+	padding-bottom: 72px;
+}
+@media (max-width: 640px) {
+	.rp.vp {
+		justify-content: space-between;
+		font-size: 13px;
+	}
+	.rp.vp p {
+		flex: 1 1 140px;
+	}
+	body:has(.vp) .rp:not(.vp) {
+		padding-bottom: 110px;
+	}
+}

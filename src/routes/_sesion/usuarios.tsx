@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
 	MarcoCuenta,
+	mensajeError,
 	nombreDe,
 	usePuede,
 	useUsuario,
@@ -37,6 +38,7 @@ import {
 	permisosDe,
 	SIN_PERMISO,
 } from "#/lib/cuenta";
+import { abrirVista } from "#/server/sesion";
 import {
 	actualizarUsuario,
 	eliminarRol,
@@ -97,6 +99,8 @@ function Usuarios() {
 	const actualizar = useServerFn(actualizarUsuario);
 	const resetear = useServerFn(resetearContrasena);
 	const eliminar = useServerFn(eliminarRol);
+	const ver = useServerFn(abrirVista);
+	const [error, setError] = useState("");
 	const [abierto, setAbierto] = useState<Abierto | null>(null);
 	const [q, setQ] = useState("");
 	// La persona elegida en el buscador, resaltada en su rol.
@@ -110,6 +114,16 @@ function Usuarios() {
 	const abrirRol = (id: string) => {
 		setTodas(false);
 		return navegar({ search: { rol: id }, replace: true });
+	};
+	const previsualizar = async (u: FilaUsuario) => {
+		setError("");
+		try {
+			const r = await ver({ data: { id: u.id } });
+			// Sin respuesta: la sesión venció y ya va al login.
+			if (r) window.location.assign("/");
+		} catch (e) {
+			setError(mensajeError(e));
+		}
 	};
 	const releer = () => router.invalidate({ sync: true });
 
@@ -310,6 +324,11 @@ function Usuarios() {
 							</select>
 						) : null}
 					</div>
+					{error ? (
+						<p className="cu-aviso err ur-error" role="alert">
+							{error}
+						</p>
+					) : null}
 					<ul className="ur-personas" aria-label={`Personas: ${rol.nombre}`}>
 						{visibles.map((u) => (
 							<Persona
@@ -320,6 +339,13 @@ function Usuarios() {
 							>
 								{gestiona(u) ? (
 									<>
+										{!esAdmin(u.rol) && u.id !== yo.id ? (
+											<Accion
+												u={u}
+												t="Vista previa"
+												onClick={() => previsualizar(u)}
+											/>
+										) : null}
 										{editaRoles && !esAdmin(u.rol) && u.id !== yo.id ? (
 											<Accion
 												u={u}

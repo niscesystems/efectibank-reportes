@@ -361,6 +361,8 @@ export type Usuario = {
 	email: string | null;
 	rol: string;
 	rolNombre: string;
+	// En la vista previa: es otra persona la que mira con sus permisos.
+	vista?: boolean;
 } & Permisos;
 
 // La primera pestaña que puede abrir (adonde va si entra a una que no).
@@ -370,6 +372,7 @@ export const inicioDe = (pestanas: readonly Pestana[]) =>
 export const SIN_PERMISO =
 	"Tu usuario no tiene permiso para esto. Pídeselo a un administrador.";
 export const SIN_FUNCION = "Tu usuario no tiene permiso para esto.";
+export const EN_VISTA = "En la vista previa no se guarda ni se cambia nada.";
 
 export const emailSchema = z
 	.string()

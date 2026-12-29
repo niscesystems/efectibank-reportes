@@ -5,11 +5,11 @@
 
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Col } from "#/lib/balas";
 import type { Permiso } from "#/lib/constants";
 import { GESTION, PESTANAS } from "#/lib/cuenta";
-import { cerrarSesion } from "#/server/sesion";
+import { cerrarSesion, cerrarVista } from "#/server/sesion";
 import { BotonCabecera } from "./Cabecera";
 import { sinDefectos } from "./Marco";
 
@@ -100,6 +100,45 @@ export function MenuUsuario() {
 				</button>
 			</div>
 		</div>
+	);
+}
+
+// En la vista previa: de quién es y cómo salir, siempre a la vista. Entrar y
+// salir recargan la página, para que no quede nada leído con otros permisos.
+export function BarraVista() {
+	const u = useUsuario();
+	const cerrar = useServerFn(cerrarVista);
+	const [ocupado, setOcupado] = useState(false);
+	const [error, setError] = useState("");
+	if (!u.vista) return null;
+	return (
+		<section className="rp vp" aria-label="Vista previa">
+			<p>
+				Ves la web como <b>{nombreDe(u)}</b>, rol {u.rolNombre}.{" "}
+				<span role={error ? "alert" : undefined}>
+					{error || "Nada de lo que hagas se guarda."}
+				</span>
+			</p>
+			<button
+				type="button"
+				disabled={ocupado}
+				onClick={async () => {
+					setOcupado(true);
+					setError("");
+					try {
+						await cerrar();
+						window.location.assign(
+							`/usuarios?rol=${encodeURIComponent(u.rol)}`,
+						);
+					} catch (e) {
+						setError(mensajeError(e));
+						setOcupado(false);
+					}
+				}}
+			>
+				{ocupado ? "Saliendo…" : "Salir de la vista previa"}
+			</button>
+		</section>
 	);
 }
 

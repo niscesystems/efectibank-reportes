@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { BarraVista } from "#/components/reporteria/Cuenta";
 import { obtenerSesion } from "#/server/sesion";
 
 // Página en la que el navegador leyó la sesión por última vez.
@@ -20,5 +21,10 @@ export const Route = createFileRoute("/_sesion")({
 	// la siguiente que abra), no en cada cambio de filtro. Sin esto el router no
 	// la vuelve a pedir mientras se navega dentro de la app.
 	shouldReload: ({ location }) => location.pathname !== leidaEn,
-	component: Outlet,
+	component: () => (
+		<>
+			<Outlet />
+			<BarraVista />
+		</>
+	),
 });

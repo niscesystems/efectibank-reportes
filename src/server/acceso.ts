@@ -7,18 +7,29 @@
 // `conSesion([Permiso.X], …)`: sin sesión responden con un redirect a /login; con
 // permisos que no alcanzan, con un error, y si piden una pestaña que el usuario no
 // tiene permitida, con un redirect a la primera que sí. Úsalo solo dentro de
-// los handlers, así el compilador lo saca del código del navegador.
+// los handlers (las que escriben, siempre con method: "POST": así la vista previa
+// las rechaza), y el compilador lo saca del código del navegador.
 
 import { redirect } from "@tanstack/react-router";
-import { deleteCookie, getCookie } from "@tanstack/react-start/server";
+import {
+	deleteCookie,
+	getCookie,
+	getRequest,
+} from "@tanstack/react-start/server";
 import { and, eq, gt, sql } from "drizzle-orm";
+import { z } from "zod";
 import { conDb, type Database } from "#/db";
 import { roles, sesiones, usuarios } from "#/db/schema";
 import type { Permiso } from "#/lib/constants";
 import { hashToken } from "#/lib/contrasena";
 import {
+	cubre,
+	EN_VISTA,
+	esAdmin,
+	GESTION,
 	IDS_PESTANA,
 	inicioDe,
+	type Permisos,
 	type PermisosGuardados,
 	permisosDe,
 	SIN_FUNCION,
@@ -45,6 +56,15 @@ const columnasUsuario = {
 	propios: sql<PermisosGuardados>`coalesce((select json_agg(json_build_object('permiso', p.permiso, 'permitido', p.permitido)) from permisos_usuario p where p.usuario_id = "usuarios"."id"), '[]'::json)`,
 };
 
+type FilaSesion = Omit<Usuario, keyof Permisos | "vista"> & {
+	delRol: PermisosGuardados;
+	propios: PermisosGuardados;
+};
+const conPermisos = ({ delRol, propios, ...u }: FilaSesion): Usuario => ({
+	...u,
+	...permisosDe(u.rol, delRol, propios),
+});
+
 export async function leerSesion(db: Database): Promise<Usuario | null> {
 	const token = getCookie(COOKIE);
 	if (!token) return null;
@@ -62,8 +82,36 @@ export async function leerSesion(db: Database): Promise<Usuario | null> {
 		)
 		.limit(1);
 	if (!u) return null;
-	const { delRol, propios, ...datos } = u;
-	return { ...datos, ...permisosDe(u.rol, delRol, propios) };
+	const yo = conPermisos(u);
+	const id = getCookie(COOKIE_VISTA);
+	if (!id) return yo;
+	const otro = await personaDeVista(db, yo, id);
+	if (otro) return { ...otro, vista: true };
+	// Ya no puede verla (le quitaron el permiso, o esa persona ahora puede más).
+	deleteCookie(COOKIE_VISTA, { path: "/" });
+	return yo;
+}
+
+// Vista previa: quien gestiona usuarios ve la web como la vería otra persona. La
+// cookie solo dice a quién; en cada petición se comprueba, con la sesión real,
+// que quien mira gestione usuarios y tenga todo lo que esa persona tiene. Dura
+// una hora o hasta salir.
+export const COOKIE_VISTA = "bp_vista";
+export const DURACION_VISTA_S = 60 * 60;
+
+export async function personaDeVista(db: Database, yo: Usuario, id: string) {
+	if (id === yo.id || !z.uuid().safeParse(id).success) return null;
+	if (!GESTION.some((p) => yo.permisos.includes(p))) return null;
+	const [u] = await db
+		.select(columnasUsuario)
+		.from(usuarios)
+		.innerJoin(roles, eq(roles.id, usuarios.rol))
+		.where(eq(usuarios.id, id))
+		.limit(1);
+	// Un administrador ve todo: no hay nada que previsualizar.
+	if (!u || esAdmin(u.rol)) return null;
+	const otro = conPermisos(u);
+	return cubre(yo, otro) ? otro : null;
 }
 
 // Dentro de un handler: corta si no tiene ese permiso.
@@ -84,6 +132,9 @@ export function conSesion<T>(
 			deleteCookie(COOKIE, { path: "/" });
 			throw redirect({ to: "/login" });
 		}
+		// Todo lo que escribe va por POST (el framework rechaza otro método).
+		if (usuario.vista && getRequest().method !== "GET")
+			throw new Error(EN_VISTA);
 		if (
 			permisos.length &&
 			!permisos.some((p) => usuario.permisos.includes(p))

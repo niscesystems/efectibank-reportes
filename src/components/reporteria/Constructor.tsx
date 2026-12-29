@@ -35,7 +35,7 @@ import {
 import type { Detalle, FilaDetalle } from "#/server/balas";
 import { BarraH } from "./BarraH";
 import type { Busqueda } from "./busqueda";
-import { useColumnas, usePuede } from "./Cuenta";
+import { useColumnas, usePuede, useUsuario } from "./Cuenta";
 import {
 	Columnas,
 	conTareas,
@@ -201,7 +201,12 @@ const guardadoSchema = z.object({
 });
 type Guardado = z.infer<typeof guardadoSchema>;
 
-function leerGuardados(): Guardado[] {
+// En la vista previa no se ven ni se tocan los de este navegador, que son de quien
+// mira: empieza sin ninguno y lo que se guarde se pierde al salir.
+let deVista: Guardado[] = [];
+
+function leerGuardados(vista = false): Guardado[] {
+	if (vista) return deVista;
 	let crudo: unknown = [];
 	try {
 		crudo = JSON.parse(localStorage.getItem(CLAVE) ?? "[]");
@@ -221,19 +226,21 @@ function leerGuardados(): Guardado[] {
 
 // null mientras no se lee el navegador (en el servidor y al hidratar).
 export function useGuardados() {
+	const vista = useUsuario().vista;
 	const [lista, setLista] = useState<Guardado[] | null>(null);
 	useEffect(() => {
-		setLista(leerGuardados());
+		setLista(leerGuardados(vista));
 		const alCambiar = (ev: StorageEvent) => {
-			if (ev.key === CLAVE) setLista(leerGuardados());
+			if (ev.key === CLAVE) setLista(leerGuardados(vista));
 		};
 		window.addEventListener("storage", alCambiar);
 		return () => window.removeEventListener("storage", alCambiar);
-	}, []);
+	}, [vista]);
 	const escribir = (cambio: (l: Guardado[]) => Guardado[]) => {
-		const nueva = cambio(leerGuardados());
-		localStorage.setItem(CLAVE, JSON.stringify(nueva));
-		setLista(leerGuardados());
+		const nueva = cambio(leerGuardados(vista));
+		if (vista) deVista = nueva;
+		else localStorage.setItem(CLAVE, JSON.stringify(nueva));
+		setLista(leerGuardados(vista));
 	};
 	return { lista, escribir };
 }
