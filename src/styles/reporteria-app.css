@@ -2062,6 +2062,32 @@ body {
 	}
 }
 
+/* Columnas visibles a la derecha también en Reportes, donde no lleva el texto de
+   conteo que lo empujaba (a pedido del dueño, 2026-12-30). En celular va a la
+   izquierda, como en las demás pestañas. */
+@media (min-width: 641px) {
+	.rp .rp-colsbar > .rp-pill:first-child {
+		margin-left: auto;
+	}
+}
+
+/* Reportes sin espacio de más sobre la tabla (a pedido del dueño, 2026-12-30):
+   Columnas visibles va en la fila del reporte y la barra de desplazamiento solo
+   ocupa sitio cuando la tabla no entra a lo ancho. No es display: none porque
+   BarraH mide su ancho para saber si hace falta. */
+.rp .rb-shell {
+	row-gap: 14px;
+}
+.rp .rb-selbar > .rp-colsbar {
+	flex: 1 1 320px;
+}
+.rp .rb-work > .rp-hbar.sin-desborde {
+	height: 0;
+	margin: 0 0 -14px;
+	overflow: hidden;
+	visibility: hidden;
+}
+
 /* --- Tareas agrupadas por solicitud (a pedido del dueño, 2026-12-28) --------- */
 .rp .tp-t {
 	width: 100%;

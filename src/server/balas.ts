@@ -249,7 +249,12 @@ export type Segmento = {
 function segmento(filas: Fila[], f: Filtros, col: string): Segmento {
 	const cond = f.colf[col];
 	const sel = Array.isArray(cond) ? cond : [];
-	const todos = new Set(filas.map((r) => sKey(col, r[col as Col])));
+	// Lo elegido sale aunque hoy ningún registro lo tenga, con 0: si no, el panel
+	// decía 4 estados y mostraba 3 (a pedido del dueño, 2026-12-30).
+	const todos = new Set([
+		...filas.map((r) => sKey(col, r[col as Col])),
+		...sel,
+	]);
 	const vivos = new Map<string, number>();
 	for (const r of filtrar(filas, f, col)) {
 		const k = sKey(col, r[col as Col]);

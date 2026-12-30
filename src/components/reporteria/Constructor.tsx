@@ -458,7 +458,27 @@ export function Constructor({
 					visibles={visibles}
 					actualizar={actualizar}
 					crear={(nombre) => guardarNuevo(nombre, visibles, "")}
-				/>
+				>
+					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
+					{reporte.tipo === "predef" && puede(Permiso.REPORTES_COLUMNAS) ? (
+						<Columnas
+							visibles={visibles}
+							permitidas={colsPermitidas(permitidas)}
+							inicio={colsDeInicio(reporte.key)(permitidas)}
+							setCols={(next) =>
+								actualizar({
+									rcols: sonPorDefecto(
+										next,
+										permitidas,
+										colsDeInicio(reporte.key),
+									)
+										? undefined
+										: next,
+								})
+							}
+						/>
+					) : null}
+				</Rail>
 				<div className="rb-work">
 					<Cabecera
 						reporte={reporte}
@@ -499,25 +519,6 @@ export function Constructor({
 							guardarNuevo(nombreSugerido(g.nombre), g.cols, g.base, g.filtros)
 						}
 					/>
-					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
-					{reporte.tipo === "predef" && puede(Permiso.REPORTES_COLUMNAS) ? (
-						<Columnas
-							visibles={visibles}
-							permitidas={colsPermitidas(permitidas)}
-							inicio={colsDeInicio(reporte.key)(permitidas)}
-							setCols={(next) =>
-								actualizar({
-									rcols: sonPorDefecto(
-										next,
-										permitidas,
-										colsDeInicio(reporte.key),
-									)
-										? undefined
-										: next,
-								})
-							}
-						/>
-					) : null}
 					<BarraH tabla={tabla} id="tw-reporte" />
 					<div className="rp-tablewrap" id="tw-reporte" ref={tabla}>
 						<table className="rp-table" id="tabla-reporte">
@@ -660,6 +661,7 @@ function Rail({
 	visibles,
 	actualizar,
 	crear,
+	children,
 }: {
 	reporte: Reporte;
 	lista: Guardado[] | null;
@@ -667,6 +669,8 @@ function Rail({
 	visibles: Col[];
 	actualizar: Props["actualizar"];
 	crear: (nombre: string) => void;
+	// Al final de la fila del reporte: Columnas visibles.
+	children?: React.ReactNode;
 }) {
 	const [menu, setMenu] = useState(false);
 	const [creando, setCreando] = useState(false);
@@ -788,6 +792,7 @@ function Rail({
 						Predeterminado
 					</span>
 				) : null}
+				{children}
 			</div>
 			{menu ? (
 				<div
