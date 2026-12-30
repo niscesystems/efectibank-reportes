@@ -52,10 +52,9 @@ import { Paginador, textoConteo } from "./Paginador";
 
 type Predef = {
 	t: string;
+	// No se ve: queda para lectores de pantalla y Claude en Chrome (a pedido del
+	// dueño: Reportes Producción el 2026-12-24 y todos el 2026-12-30).
 	d: string;
-	// La descripción no se ve; queda para lectores de pantalla y Claude en Chrome
-	// (Reportes Producción, a pedido del dueño, 2026-12-24).
-	dOculta?: boolean;
 	// Columnas que empiezan ocultas en este reporte; se pueden activar en
 	// "Columnas visibles".
 	ocultas?: readonly Col[];
@@ -112,7 +111,6 @@ const PREDEF: Record<ClaveReporte, Predef> = {
 	produccion: {
 		t: "Reportes Producción",
 		d: "Solicitudes con fecha de producción (columna S) en el mes actual o fecha tentativa de producción (columna L) en el mes actual o el siguiente, salvo que cambies las fechas en el panel de filtros. Se muestran con las columnas elegidas en Columnas visibles.",
-		dOculta: true,
 		// A pedido del dueño (2026-12-28).
 		ocultas: [
 			"resumen_solicitud",
@@ -148,7 +146,7 @@ const PREDEF: Record<ClaveReporte, Predef> = {
 	// A pedido del dueño (2026-12-28).
 	pendientes: {
 		t: "Reporte tareas pendientes",
-		d: "Al abrirlo muestra las solicitudes con tareas pendientes, y esas tareas debajo, que tienen fecha de producción del mes actual, fecha tentativa del mes actual o el siguiente, o están atrasadas (fecha tentativa anterior y sin fecha de producción); puedes cambiar las fechas en el panel de filtros.",
+		d: "Al abrirlo muestra las solicitudes con tareas pendientes, y esas tareas debajo, que tienen fecha de producción del mes actual, fecha tentativa del mes actual o el siguiente, están atrasadas (fecha tentativa anterior y sin fecha de producción) o no tienen ninguna de las dos fechas; puedes cambiar las fechas en el panel de filtros.",
 		pendientes: true,
 		ocultas: OCULTAS_INICIATIVAS,
 		heads: HEADS_INICIATIVAS,
@@ -253,7 +251,6 @@ type Reporte =
 			key: keyof typeof PREDEF;
 			t: string;
 			d: string;
-			dOculta?: boolean;
 			pendientes?: boolean;
 	  }
 	| { tipo: "guardado"; key: string; t: string; d: string; row: Guardado }
@@ -408,6 +405,8 @@ export function Constructor({
 	const abre = (r: ClaveReporte) => puede(PERMISO_REPORTE[r]);
 
 	const partes = filtroTexto(filtros);
+	// Solo en el caption de la tabla, para lectores de pantalla y Claude en Chrome: a
+	// pedido del dueño (2026-12-30) no se ve sobre la tabla.
 	const conteo = verCols.length
 		? textoConteo(datos) +
 			(partes.length ? ` · Filtros: ${partes.join(" · ")}` : "") +
@@ -503,7 +502,6 @@ export function Constructor({
 					{/* Un reporte guardado se ve con sus columnas: no se eligen aquí. */}
 					{reporte.tipo === "predef" && puede(Permiso.REPORTES_COLUMNAS) ? (
 						<Columnas
-							conteo={conteo}
 							visibles={visibles}
 							permitidas={colsPermitidas(permitidas)}
 							inicio={colsDeInicio(reporte.key)(permitidas)}
@@ -519,9 +517,7 @@ export function Constructor({
 								})
 							}
 						/>
-					) : (
-						<p className="rp-cnt">{conteo}</p>
-					)}
+					) : null}
 					<BarraH tabla={tabla} id="tw-reporte" />
 					<div className="rp-tablewrap" id="tw-reporte" ref={tabla}>
 						<table className="rp-table" id="tabla-reporte">
@@ -991,21 +987,24 @@ function Cabecera({
 	const d = usePuede()(Permiso.REPORTES_FILTROS)
 		? reporte.d
 		: reporte.d.replace(/; puedes [^;]*\.$/, ".");
-	// Descripción oculta y nada más que mostrar: sin la caja, que dejaría un
-	// espacio en blanco sobre la tabla.
-	if (reporte.tipo === "predef" && reporte.dOculta)
+	// Nada más que mostrar: sin la caja, que dejaría un espacio en blanco sobre la
+	// tabla.
+	if (reporte.tipo === "predef")
 		return (
 			<p className="sr-only" id="reporte-cabecera">
-				{reporte.d}
+				{d}
 			</p>
 		);
+	// En un reporte creado, la caja de filtros solo se ve cuando hay algo que hacer
+	// o avisar; su texto de ayuda queda para lectores de pantalla.
+	const soloAyuda = igual && !ocultas && !msg;
 	return (
 		<div className="rb-cab" id="reporte-cabecera">
 			<div className="rb-cab-tx">
 				{reporte.tipo === "falta" ? (
 					<h2 className="rp-h2">{reporte.t}</h2>
 				) : null}
-				{d ? <p className="rp-sub">{d}</p> : null}
+				{d ? <p className={g ? "sr-only" : "rp-sub"}>{d}</p> : null}
 			</div>
 			{g ? (
 				<>
@@ -1043,7 +1042,7 @@ function Cabecera({
 							</button>
 						)}
 					</div>
-					<div className="rb-quick">
+					<div className={soloAyuda ? "sr-only" : "rb-quick"}>
 						<div className="rb-quick-tx">
 							{igual ? (
 								<>

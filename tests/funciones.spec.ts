@@ -169,6 +169,7 @@ test("Tareas, Resumen y Glosario sin sus funciones", async ({
 			quita: [
 				Permiso.TAREAS_BUSCADOR,
 				Permiso.TAREAS_FILTROS,
+				Permiso.TAREAS_COLUMNAS,
 				Permiso.TAREAS_EXCEL,
 				Permiso.RESUMEN_FILTROS,
 				Permiso.RESUMEN_EXCEL,
@@ -179,9 +180,19 @@ test("Tareas, Resumen y Glosario sin sus funciones", async ({
 	);
 	const { page, ir } = await entrar("ana.lectora");
 	const { panel, excel } = controles(page);
-	await ir(`/tareas?tv=todas&tq=zzz&tf=${enUrl({ equipo: ["Nadie"] })}`);
+	await ir(
+		`/tareas?tv=todas&tq=zzz&tf=${enUrl({ equipo: ["Nadie"] })}&tcols=${enUrl(["id_tarea"])}`,
+	);
 	await expect(page.locator(".tp-fila")).toHaveCount(1);
-	await ninguno(page.locator(".ts-bar"), panel, excel);
+	await ninguno(
+		page.locator(".ts-bar"),
+		page.locator("#cols-open"),
+		panel,
+		excel,
+	);
+	// Sin el permiso, las columnas de la URL no rigen.
+	await page.locator(".tp-btn").click();
+	await expect(page.locator(".tp-sub thead")).not.toContainText("ID tarea");
 	await ir("/resumen?q=uno");
 	await expect(main(page)).toContainText("De 2 solicitudes");
 	await ninguno(panel, excel);

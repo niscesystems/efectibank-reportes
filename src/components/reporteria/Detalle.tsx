@@ -572,20 +572,26 @@ export function TablaTareas({
 
 // "Columnas visibles": vistas predefinidas y casillas por columna. También en
 // Reportes, con sus propias columnas.
-export function Columnas({
+// `C`: las columnas de solicitudes o, en la pestaña Tareas, las de una tarea.
+export function Columnas<C extends string>({
 	conteo,
 	visibles,
 	permitidas,
 	setCols,
 	inicio,
+	titulo = "Columnas",
+	nombre = lbl,
 }: {
-	conteo: string;
-	visibles: Col[];
+	// Sin él (en Reportes) queda solo el botón.
+	conteo?: string;
+	visibles: C[];
 	// Las columnas que su rol puede ver (sin las fechas que no tiene).
-	permitidas: Col[];
-	setCols: (cols: string[]) => void;
+	permitidas: C[];
+	setCols: (cols: C[]) => void;
 	// Las que se ven al entrar, para volver a ellas con un clic.
-	inicio: Col[];
+	inicio: C[];
+	titulo?: string;
+	nombre?: (c: C) => string;
 }) {
 	const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 	const caja = useRef<HTMLDivElement>(null);
@@ -605,11 +611,11 @@ export function Columnas({
 			document.removeEventListener("keydown", esc);
 		};
 	}, [pos]);
-	const on = new Set(visibles);
+	const on = new Set<string>(visibles);
 	const ancho = caja.current?.clientWidth ?? 800;
 	return (
 		<div className="rp-colsbar" id="columnas-detalle" ref={caja}>
-			<p className="rp-cnt">{conteo}</p>
+			{conteo ? <p className="rp-cnt">{conteo}</p> : null}
 			<button
 				type="button"
 				className="rp-pill"
@@ -673,7 +679,7 @@ export function Columnas({
 								</button>
 							))}
 						</div>
-						<h4>Columnas</h4>
+						<h4>{titulo}</h4>
 						<div className="rp-opts">
 							{permitidas.map((c) => (
 								<label key={c} className="rp-opt">
@@ -688,14 +694,16 @@ export function Columnas({
 											// Siempre queda al menos una columna en la tabla (Tareas sola no
 											// dibuja ninguna).
 											setCols(
-												colsDeTabla(next).length
+												next.some((k) => k !== "tareas")
 													? next
 													: permitidas.filter((k) => s.has(k) || k === c),
 											);
 										}}
 									/>
 									<span>
-										{c === "tareas" ? "Tareas (ícono junto al nombre)" : lbl(c)}
+										{c === "tareas"
+											? "Tareas (ícono junto al nombre)"
+											: nombre(c)}
 									</span>
 								</label>
 							))}

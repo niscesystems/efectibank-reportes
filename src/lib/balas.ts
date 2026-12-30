@@ -710,11 +710,11 @@ const filtroPropio = (rep: unknown): Colf =>
 	typeof rep === "string" && Object.hasOwn(FILTRO_PROPIO, rep)
 		? FILTRO_PROPIO[rep]
 		: {};
-// Las fechas de este mes según el reporte: el de tareas pendientes suma las
-// solicitudes atrasadas, y el de priorizados esas y las que aún no tienen fecha
-// (a pedido del dueño, 2026-12-28).
+// Las fechas de este mes según el reporte: el de tareas pendientes y el de
+// priorizados suman las solicitudes atrasadas y las que aún no tienen fecha (a
+// pedido del dueño, 2026-12-28; las sin fecha en tareas pendientes, 2026-12-30).
 const SUMA_FECHAS: Record<string, { atrasadas?: true; sinFechas?: true }> = {
-	pendientes: { atrasadas: true },
+	pendientes: { atrasadas: true, sinFechas: true },
 	priorizados: { atrasadas: true, sinFechas: true },
 };
 function fechasDe(rep: unknown, hoy: Date): Colf {
@@ -818,6 +818,36 @@ export const TS_LBL: Record<TsCol, string> = {
 	flag_eliminado: "Eliminado",
 };
 
+// Columnas de las tareas al abrir una solicitud, en el orden en que se ven
+// ("Columnas visibles" de la pestaña Tareas, a pedido del dueño, 2026-12-30). La
+// solicitud y su nombre no están: son la fila que se abre. Los ID van primero: al
+// final quedaban tapados por el menú que los activa.
+export const COLS_TAREA = [
+	"id_tarea",
+	"id_solicitud_equipo",
+	"tarea",
+	"equipo",
+	"Responsable",
+	"estado_tarea_solicitud",
+	"fecha_fin_tarea",
+	"Comentarios",
+	"flag_eliminado",
+] as const satisfies readonly TsCol[];
+export type ColTarea = (typeof COLS_TAREA)[number];
+// Las que se ven al entrar: las que pidió el dueño, sin los ID.
+export const COLS_TAREA_INICIO: ColTarea[] = [
+	"tarea",
+	"Responsable",
+	"estado_tarea_solicitud",
+	"fecha_fin_tarea",
+	"Comentarios",
+];
+// Las del parámetro tcols; sin él, o sin ninguna válida, las del inicio.
+export function colsDeTarea(tcols?: readonly string[]): ColTarea[] {
+	const v = COLS_TAREA.filter((c) => tcols?.includes(c));
+	return v.length ? v : COLS_TAREA_INICIO;
+}
+
 export const tsPend = (r: Pick<FilaTarea, "estado_tarea_solicitud">) =>
 	!/conclu/i.test(r.estado_tarea_solicitud || "");
 export const tsElim = (r: Pick<FilaTarea, "flag_eliminado">) =>
@@ -836,8 +866,24 @@ export const TS_VISTAS = [
 	["con", "Con SOL", (r: FilaTarea) => !esVacio(r.solicitud)],
 	["sin", "Tareas sin SOL", (r: FilaTarea) => esVacio(r.solicitud)],
 	["pend", "Pendientes", (r: FilaTarea) => tsPend(r) && !tsElim(r)],
+	["conc", "Concluidas", (r: FilaTarea) => !tsPend(r) && !tsElim(r)],
 ] as const;
 export type TsVista = (typeof TS_VISTAS)[number][0];
+
+// Se pueden marcar varias vistas (a pedido del dueño, 2026-12-30) y se suman: sale
+// lo que cumple cualquiera. En la URL van unidas con un guion: tv=sin-pend.
+// "Todas" va sola, y es lo que queda sin ninguna marcada.
+export function vistasDe(tv: string): TsVista[] {
+	const partes = tv.split("-");
+	const v = TS_VISTAS.map(([k]) => k).filter((k) => partes.includes(k));
+	return !v.length || v.includes("todas") ? ["todas"] : v;
+}
+export function alternarVista(tv: string, k: TsVista): string {
+	if (k === "todas") return k;
+	const v = vistasDe(tv).filter((x) => x !== "todas");
+	const nuevas = v.includes(k) ? v.filter((x) => x !== k) : [...v, k];
+	return vistasDe(nuevas.join("-")).join("-");
+}
 
 export const TS_SEGS = [
 	["equipo", "Equipo", "Sin equipo"],
@@ -852,7 +898,11 @@ const iso = z
 	.catch("");
 export const tareasSchema = z.object({
 	// Se abre en Pendientes (a pedido del dueño, 2026-12-28).
-	tv: z.enum(["todas", "con", "sin", "pend"]).default("pend").catch("pend"),
+	tv: z
+		.string()
+		.regex(/^(todas|con|sin|pend|conc)(-(con|sin|pend|conc))*$/)
+		.default("pend")
+		.catch("pend"),
 	tq: textoUrl(z.string().max(200)).default("").catch(""),
 	tf: z.record(z.string(), z.array(z.string())).default({}).catch({}),
 	tfa: iso,
@@ -881,10 +931,11 @@ export function filtrarTareas(
 	f: FiltrosTareas,
 	salvo?: string,
 ) {
-	const vista = TS_VISTAS.find((v) => v[0] === f.tv) ?? TS_VISTAS[0];
+	const claves = vistasDe(f.tv);
+	const vistas = TS_VISTAS.filter(([k]) => claves.includes(k));
 	const q = f.tq.trim().toLowerCase();
 	return rows.filter((r) => {
-		if (!vista[2](r)) return false;
+		if (!vistas.some(([, , cumpleVista]) => cumpleVista(r))) return false;
 		if (
 			q &&
 			!TS_COLS.some((k) =>
@@ -964,8 +1015,9 @@ export const nGrupos = (rows: FilaTarea[]) =>
 // Filtros de la pestaña Tareas en texto (para el Excel), como bpTareasExport.
 export function filtroTextoTareas(f: FiltrosTareas) {
 	const out: string[] = [];
-	const v = TS_VISTAS.find((x) => x[0] === f.tv);
-	if (v && v[0] !== "todas") out.push(`Vista: ${v[1]}`);
+	const claves = vistasDe(f.tv);
+	const v = TS_VISTAS.filter(([k]) => k !== "todas" && claves.includes(k));
+	if (v.length) out.push(`Vista: ${v.map(([, t]) => t).join(" o ")}`);
 	if (f.tq.trim()) out.push(`búsqueda "${f.tq.trim()}"`);
 	for (const [c, n, vac] of TS_SEGS) {
 		const sel = f.tf[c] ?? [];

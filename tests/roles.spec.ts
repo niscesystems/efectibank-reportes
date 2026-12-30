@@ -64,7 +64,7 @@ test("crea un rol copiando otro y mueve a una persona", async ({ entrar }) => {
 	await dialogo(page).getByLabel("Nombre del rol").fill("Gerencia");
 	await confirmar(page, "Crear rol");
 	await titulo(jefa, "Rol Gerencia");
-	await expect(page.locator(".ur-rol[aria-current]")).toContainText("36 de 40");
+	await expect(page.locator(".ur-rol[aria-current]")).toContainText("37 de 41");
 
 	// Varias casillas seguidas.
 	await casilla(page, "Resumen", "Ver la pestaña").uncheck();

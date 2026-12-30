@@ -9,11 +9,14 @@ import {
 	tablaEquipos,
 } from "#/components/reporteria/Graficos";
 import {
+	type ColTarea,
 	colorEstado,
 	esVacio,
+	type FilaTarea,
 	fmt,
 	type GrupoTareas,
 	pct,
+	TS_LBL,
 	tsElim,
 	WIDE,
 } from "#/lib/balas";
@@ -55,10 +58,34 @@ const cuantos = (n: number, uno: string, varios: string) =>
 	`${fmt(n)} ${n === 1 ? uno : varios}`;
 const limpio = (v: string) => (esVacio(v) ? "" : v);
 
-// Tareas: una fila por tarea, con la solicitud a la que pertenece.
-export function hojaTareas(grupos: GrupoTareas[]): HojaVista {
+// Tareas: una fila por tarea, con la solicitud a la que pertenece y las columnas
+// elegidas en "Columnas visibles".
+const COL_TAREA: Record<ColTarea, Omit<Columna, "t">> = {
+	tarea: { ancho: 46, tipo: "largo" },
+	equipo: { ancho: 16 },
+	Responsable: { ancho: 18 },
+	estado_tarea_solicitud: { ancho: 16 },
+	fecha_fin_tarea: { ancho: 13, tipo: "fecha" },
+	Comentarios: { ancho: 60, tipo: "largo" },
+	flag_eliminado: { ancho: 12 },
+	id_tarea: { ancho: 14 },
+	id_solicitud_equipo: { ancho: 16 },
+};
+export function hojaTareas(
+	grupos: GrupoTareas[],
+	cols: readonly ColTarea[],
+): HojaVista {
 	const n = grupos.reduce((s, g) => s + g.tareas.length, 0);
 	const pend = grupos.reduce((s, g) => s + g.pend, 0);
+	// En pantalla las eliminadas se ven tachadas; aquí se dice junto al estado o, si
+	// no se ve, junto a la tarea.
+	const marca: ColTarea = cols.includes("estado_tarea_solicitud")
+		? "estado_tarea_solicitud"
+		: "tarea";
+	const valor = (r: FilaTarea, c: ColTarea) =>
+		(c === "estado_tarea_solicitud" && esVacio(r[c])
+			? "Sin estado"
+			: limpio(r[c])) + (c === marca && tsElim(r) ? " (eliminada)" : "");
 	return {
 		nombre: "Tareas",
 		titulo: "Tareas",
@@ -67,25 +94,14 @@ export function hojaTareas(grupos: GrupoTareas[]): HojaVista {
 			{ t: "Solicitud", ancho: 12, tipo: "id" },
 			{ t: "Nombre de la solicitud", ancho: 42, tipo: "largo" },
 			{ t: "Tareas pendientes", ancho: 12, tipo: "num" },
-			{ t: "Tarea", ancho: 46, tipo: "largo" },
-			{ t: "Responsable", ancho: 18 },
-			{ t: "Estado", ancho: 16 },
-			{ t: "Fecha fin", ancho: 13, tipo: "fecha" },
-			{ t: "Comentarios", ancho: 60, tipo: "largo" },
+			...cols.map((c) => ({ t: TS_LBL[c], ...COL_TAREA[c] })),
 		],
 		filas: grupos.flatMap((g) =>
 			g.tareas.map((r) => [
 				g.solicitud || "Sin SOL",
 				g.nombre || "Sin nombre",
 				g.pend,
-				limpio(r.tarea),
-				limpio(r.Responsable),
-				// En pantalla las eliminadas se ven tachadas.
-				(esVacio(r.estado_tarea_solicitud)
-					? "Sin estado"
-					: r.estado_tarea_solicitud) + (tsElim(r) ? " (eliminada)" : ""),
-				limpio(r.fecha_fin_tarea),
-				limpio(r.Comentarios),
+				...cols.map((c) => valor(r, c)),
 			]),
 		),
 	};

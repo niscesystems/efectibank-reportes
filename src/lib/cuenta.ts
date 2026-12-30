@@ -81,6 +81,7 @@ const NOMBRE_PERMISO: Record<Exclude<Permiso, `fecha:${string}`>, string> = {
 	[Permiso.TAREAS_VER]: "Ver la pestaña",
 	[Permiso.TAREAS_BUSCADOR]: "Buscador y vistas",
 	[Permiso.TAREAS_FILTROS]: "Barra de filtros",
+	[Permiso.TAREAS_COLUMNAS]: "Columnas visibles",
 	[Permiso.TAREAS_EXCEL]: "Descargar Excel",
 	[Permiso.GLOSARIO_VER]: "Ver la pestaña",
 	[Permiso.GLOSARIO_BUSCADOR]: "Buscador",

@@ -1,7 +1,12 @@
 // Las reglas de permisos de src/lib/cuenta.ts, sin navegador ni base.
 
 import { expect, test } from "@playwright/test";
-import { colsPermitidas, filtrosPredeterminados } from "#/lib/balas";
+import {
+	alternarVista,
+	colsPermitidas,
+	filtrosPredeterminados,
+	vistasDe,
+} from "#/lib/balas";
 import { Permiso } from "#/lib/constants";
 import {
 	cubre,
@@ -162,4 +167,14 @@ test("un reporte no permitido lleva al primero que sí", () => {
 	expect(otroReporte("pendientes", sin(Permiso.DATOS_TAREAS))).toBe(
 		"produccion",
 	);
+});
+
+test("las vistas de Tareas se suman y sin ninguna queda Todas", () => {
+	expect(alternarVista("pend", "sin")).toBe("sin-pend");
+	expect(alternarVista("sin-pend", "pend")).toBe("sin");
+	expect(alternarVista("sin", "sin")).toBe("todas");
+	expect(alternarVista("todas", "conc")).toBe("conc");
+	expect(alternarVista("sin-pend", "todas")).toBe("todas");
+	expect(vistasDe("pend")).toEqual(["pend"]);
+	expect(vistasDe("nada")).toEqual(["todas"]);
 });

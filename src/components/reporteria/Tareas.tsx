@@ -6,8 +6,13 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+	alternarVista,
 	atajos,
+	COLS_TAREA,
+	COLS_TAREA_INICIO,
+	type ColTarea,
 	esVacio,
+	type FilaTarea,
 	type FiltrosTareas,
 	fmt,
 	type GrupoTareas,
@@ -16,11 +21,12 @@ import {
 	TS_SEGS,
 	tsElim,
 	tsPend,
+	vistasDe,
 } from "#/lib/balas";
 import { Permiso } from "#/lib/constants";
 import type { Tareas as DatosTareas } from "#/server/balas";
 import { usePuede } from "./Cuenta";
-import { Encabezado, useAbiertas } from "./Detalle";
+import { Columnas, Encabezado, useAbiertas } from "./Detalle";
 import { EnlaceSol } from "./Ficha";
 import { IconoBorrar, Lista } from "./PanelFiltros";
 
@@ -30,19 +36,20 @@ type Props = {
 	actualizar: (cambios: Partial<FiltrosTareas>) => void;
 };
 
-// Las columnas que pidió el dueño al abrir una solicitud.
-const COLS_DETALLE = [
-	"tarea",
-	"Responsable",
-	"estado_tarea_solicitud",
-	"fecha_fin_tarea",
-	"Comentarios",
-] as const;
-
-export function Tareas({ datos, f, actualizar }: Props) {
+export function Tareas({
+	datos,
+	f,
+	cols,
+	actualizar,
+	setCols,
+}: Props & {
+	cols: ColTarea[];
+	setCols: (cols: ColTarea[] | undefined) => void;
+}) {
 	const { abiertas, alternar } = useAbiertas();
 	const puede = usePuede();
 	const busca = puede(Permiso.TAREAS_BUSCADOR);
+	const vistas = vistasDe(f.tv);
 	const n = datos.nFiltros;
 	const g = datos.grupos.length;
 	const pend = datos.grupos.reduce((s, x) => s + x.pend, 0);
@@ -76,9 +83,9 @@ export function Tareas({ datos, f, actualizar }: Props) {
 							<button
 								key={v.k}
 								type="button"
-								className={f.tv === v.k ? "on" : ""}
-								aria-pressed={f.tv === v.k}
-								onClick={() => actualizar({ tv: v.k })}
+								className={vistas.includes(v.k) ? "on" : ""}
+								aria-pressed={vistas.includes(v.k)}
+								onClick={() => actualizar({ tv: alternarVista(f.tv, v.k) })}
 							>
 								{v.t}
 								<span className="n">{fmt(v.n)}</span>
@@ -88,7 +95,27 @@ export function Tareas({ datos, f, actualizar }: Props) {
 					<BuscarTareas q={f.tq} onCambio={(tq) => actualizar({ tq })} />
 				</div>
 			) : null}
-			<p className="rp-cnt">{conteo}</p>
+			{datos.total && puede(Permiso.TAREAS_COLUMNAS) ? (
+				<Columnas
+					conteo={conteo}
+					visibles={cols}
+					permitidas={[...COLS_TAREA]}
+					inicio={COLS_TAREA_INICIO}
+					titulo="Al abrir una solicitud"
+					nombre={(c) => TS_LBL[c]}
+					setCols={(next) => {
+						setCols(
+							next.join() === COLS_TAREA_INICIO.join() ? undefined : next,
+						);
+						// Con todo cerrado no se vería el cambio: se abre la primera.
+						const primera = datos.grupos[0];
+						if (primera && !datos.grupos.some((x) => abiertas.has(x.clave)))
+							alternar(primera.clave);
+					}}
+				/>
+			) : (
+				<p className="rp-cnt">{conteo}</p>
+			)}
 			{datos.total ? (
 				<div className="rp-tablewrap tp">
 					<table className="rp-table tp-t" id="tabla-tareas">
@@ -127,6 +154,7 @@ export function Tareas({ datos, f, actualizar }: Props) {
 									<Grupo
 										key={x.clave}
 										g={x}
+										cols={cols}
 										abierto={abiertas.has(x.clave)}
 										alternar={() => alternar(x.clave)}
 									/>
@@ -145,10 +173,12 @@ export function Tareas({ datos, f, actualizar }: Props) {
 // solicitud, que lleva a su ficha.
 function Grupo({
 	g,
+	cols,
 	abierto,
 	alternar,
 }: {
 	g: GrupoTareas;
+	cols: ColTarea[];
 	abierto: boolean;
 	alternar: () => void;
 }) {
@@ -192,7 +222,7 @@ function Grupo({
 							<caption className="sr-only">Tareas de {nombre}</caption>
 							<thead>
 								<tr>
-									{COLS_DETALLE.map((c) => (
+									{cols.map((c) => (
 										<th key={c} scope="col">
 											{TS_LBL[c]}
 										</th>
@@ -200,31 +230,16 @@ function Grupo({
 								</tr>
 							</thead>
 							<tbody>
-								{g.tareas.map((r) => {
-									const v = (c: (typeof COLS_DETALLE)[number]) =>
-										esVacio(r[c]) ? "—" : r[c];
-									const sinEstado = esVacio(r.estado_tarea_solicitud);
-									return (
-										<tr
-											key={r.fila}
-											className={tsElim(r) ? "ts-elim" : undefined}
-										>
-											<td>{v("tarea")}</td>
-											<td data-l={TS_LBL.Responsable}>{v("Responsable")}</td>
-											<td>
-												<span
-													className={`rp-tst ${sinEstado ? "sin" : tsPend(r) ? "pend" : "ok"}`}
-												>
-													{sinEstado ? "Sin estado" : r.estado_tarea_solicitud}
-												</span>
-											</td>
-											<td data-l={TS_LBL.fecha_fin_tarea}>
-												{v("fecha_fin_tarea")}
-											</td>
-											<td>{esVacio(r.Comentarios) ? "" : r.Comentarios}</td>
-										</tr>
-									);
-								})}
+								{g.tareas.map((r) => (
+									<tr
+										key={r.fila}
+										className={tsElim(r) ? "ts-elim" : undefined}
+									>
+										{cols.map((c) => (
+											<CeldaTarea key={c} c={c} r={r} />
+										))}
+									</tr>
+								))}
 							</tbody>
 						</table>
 					</td>
@@ -232,6 +247,23 @@ function Grupo({
 			) : null}
 		</Fragment>
 	);
+}
+
+// data-l es el nombre que lleva el dato en celular, donde no hay cabecera.
+function CeldaTarea({ c, r }: { c: ColTarea; r: FilaTarea }) {
+	const vacio = esVacio(r[c]);
+	if (c === "tarea") return <td className="tp-tar">{vacio ? "—" : r[c]}</td>;
+	if (c === "Comentarios")
+		return <td className="tp-com">{vacio ? "" : r[c]}</td>;
+	if (c === "estado_tarea_solicitud")
+		return (
+			<td>
+				<span className={`rp-tst ${vacio ? "sin" : tsPend(r) ? "pend" : "ok"}`}>
+					{vacio ? "Sin estado" : r[c]}
+				</span>
+			</td>
+		);
+	return <td data-l={TS_LBL[c]}>{vacio ? "—" : r[c]}</td>;
 }
 
 // La búsqueda se aplica mientras se escribe, con una pausa corta.

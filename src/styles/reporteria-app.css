@@ -2074,6 +2074,11 @@ body {
 .rp .tp-t > thead th:first-child {
 	width: 130px;
 }
+/* La cabecera fija va sobre el número de solicitud (.fx-enlace, capa 1), que al
+   bajar por la tabla se montaba encima. */
+.rp .tp-t > thead th {
+	z-index: 2;
+}
 .rp .tp-fila {
 	position: relative;
 }
@@ -2270,12 +2275,13 @@ body {
 		border: 0;
 		overflow-wrap: anywhere;
 	}
-	.rp .tp-sub td:first-child {
+	.rp .tp-sub .tp-tar {
+		order: -1;
 		flex: 1 1 100%;
 		font-size: 14px;
 		font-weight: 500;
 	}
-	.rp .tp-sub td:last-child {
+	.rp .tp-sub .tp-com {
 		flex: 1 1 100%;
 	}
 	.rp .tp-sub td:empty {

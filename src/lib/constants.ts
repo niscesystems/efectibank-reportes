@@ -32,6 +32,7 @@ export const Permiso = {
 	TAREAS_VER: "tareas",
 	TAREAS_BUSCADOR: "tareas:buscador",
 	TAREAS_FILTROS: "tareas:filtros",
+	TAREAS_COLUMNAS: "tareas:columnas",
 	TAREAS_EXCEL: "tareas:excel",
 
 	GLOSARIO_VER: "glosario",
